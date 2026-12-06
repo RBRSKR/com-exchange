@@ -14,8 +14,7 @@ res.warnings.forEach((w) => console.log('::warning::' + w));
 const { out } = res, sim = out.sim;
 const site = path.join(root, '_site');
 fs.mkdirSync(site, { recursive: true });
-fs.copyFileSync(path.join(root, 'index.html'), path.join(site, 'index.html'));
-fs.copyFileSync(path.join(root, 'admin.html'), path.join(site, 'admin.html'));
+for (const f of ['index.html', 'casino-admin.html', 'stock.html', 'admin.html']) fs.copyFileSync(path.join(root, f), path.join(site, f));
 fs.writeFileSync(path.join(site, 'data.json'), JSON.stringify(out));
 console.log('시세 ' + new Date(out.generatedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' }) + ' 기준 · ' + (sim.halted ? '시장 중지' : '운영 중') + ' · ' +
   sim.stocks.map((s) => s.code + ' ' + s.price).join(', ') + ' · 뉴스 ' + sim.news.length + '건');

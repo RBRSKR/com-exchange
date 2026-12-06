@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>COM CASINO · 사되 관리</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0c0e;--bg2:#111317;--bg3:#171a1f;--line:#23262c;--line2:#33373f;--muted:#8d8a83;--dim:#5f5d58;--text:#ece9e2;--red:#ff5a5f;--accent:#f0b23e;--ok:#5ccf8f;--mono:'IBM Plex Mono',ui-monospace,monospace}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.55 'IBM Plex Sans KR',system-ui,sans-serif}
+button,input,select{font:inherit;color:inherit}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px 48px}
+.bar{border-bottom:1px solid var(--line)}.bar .wrap{display:flex;align-items:center;gap:12px;height:56px;padding-bottom:0}
+.logo{font-weight:600}.logo b{color:var(--accent);font-family:var(--mono)}.spacer{flex:1}
+h1{font-size:24px;margin:28px 0 4px;font-weight:600}h2{font-size:14px;margin:0;font-weight:600}
+.sub{color:var(--muted);font-size:12px}
+.card{border:1px solid var(--line);margin-top:20px}.card-h{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}.card-b{padding:16px}
+.btn{background:transparent;border:1px solid var(--line2);border-radius:2px;padding:9px 14px;cursor:pointer;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#17120a;font-weight:600}.btn.sm{padding:3px 8px;font-size:12px}
+.btn.warn{color:var(--red);border-color:#5a2a2c}
+input,select{background:var(--bg2);border:1px solid var(--line2);border-radius:2px;padding:9px 12px;font-size:16px;min-width:0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+table{width:100%;border-collapse:collapse}th{font-size:12px;color:var(--dim);font-weight:500;text-align:left;padding:8px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th{white-space:nowrap}.r{text-align:right}
+.pos{color:var(--accent)}.neg{color:var(--muted)}.blocked td{opacity:.45}
+.copy{white-space:pre-wrap;background:var(--bg2);border:1px solid var(--line2);padding:12px;font-family:var(--mono);font-size:13px;margin-top:12px}
+.err{color:var(--red);min-height:18px;font-size:13px;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;display:none;z-index:9}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div class="bar"><div class="wrap"><div class="logo"><b>COM</b> CASINO · 사되 관리</div><div class="spacer"></div><a class="sub" href="./">손님 화면 →</a></div></div>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+const API = 'https://com-exchange.sigeupcalc.workers.dev/casino';
+const TKEY = 'com-admin-token';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmt = (n) => Math.round(n).toLocaleString('ko-KR');
+const sgn = (n) => (n > 0 ? '+' : n < 0 ? '−' : '') + fmt(Math.abs(n));
+let tt; const toast = (m) => { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(tt); tt = setTimeout(() => t.style.display = 'none', 2600); };
+const S = { token: null, data: null, season: null, err: '', issued: null };
+try { S.token = localStorage.getItem(TKEY); } catch (e) {}
+
+async function api(path, body) {
+  const r = await fetch(API + path, { method: body ? 'POST' : 'GET', headers: Object.assign({ Authorization: 'Bearer ' + S.token }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined, cache: 'no-store' });
+  let j = {}; try { j = await r.json(); } catch (e) {}
+  if (!r.ok) { const e = new Error(j.error || '서버에 연결하지 못했어요.'); e.status = r.status; throw e; }
+  return j;
+}
+async function load() {
+  if (!S.token) return render();
+  try { S.data = await api('/admin/players' + (S.season ? '?season=' + S.season : '')); S.err = ''; }
+  catch (e) { S.err = e.message; if (e.status === 401 || e.status === 403) S.data = null; }
+  render();
+}
+function shiftSeason(id, weeks) { const d = new Date(id + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + weeks * 7); return d.toISOString().slice(0, 10); }
+function msgFor(x) {
+  return `${x.nick}님 입장 코드: ${x.code}\nhttps://rbrskr.github.io/com-exchange/ 에서 코드를 넣으면 칩 ${fmt(x.chips || x.added)}개로 시작해요.\n코드는 비밀번호처럼 남에게 보여 주지 마세요!`;
+}
+function render() {
+  let h = '';
+  if (!S.token || !S.data) {
+    h = `<h1>사되 관리</h1><div class="sub">주식시장 관리 페이지에서 쓰던 GitHub 토큰을 그대로 써요 (이 기기에 저장돼 있으면 자동으로 들어가요).</div>
+    <div class="card"><div class="card-b"><div class="row"><input id="tok" type="password" placeholder="GitHub 토큰" style="flex:1" autocomplete="off"><button class="btn pri" id="login">들어가기</button></div><div class="err">${esc(S.err)}</div></div></div>`;
+  } else {
+    const d = S.data, cur = d.viewing === d.season.id;
+    h = `<h1>사되 관리</h1><div class="sub">시즌 ${esc(d.viewing)} 주 ${cur ? '(지금 시즌)' : ''} · 입장료 ${fmt(d.config.fee)} COM → 칩 ${fmt(d.config.chips)}개 · 한 시즌 최대 ${d.config.maxEntries}번</div>
+    <div class="row" style="margin-top:12px"><button class="btn sm" id="prev">← 지난주</button>${cur ? '' : '<button class="btn sm" id="next">다음 주 →</button>'}<button class="btn sm" id="refresh">새로고침</button></div>
+    ${cur ? `<section class="card"><div class="card-h"><h2>입장 코드 만들기</h2><span class="sub">디스코드에서 ${fmt(d.config.fee)} COM을 받은 뒤에 눌러 주세요</span></div><div class="card-b">
+      <div class="row"><input id="nick" placeholder="디스코드 닉네임" maxlength="32" style="flex:1"><button class="btn pri" id="issue">새 코드 만들기</button></div>
+      <div class="err" id="ierr"></div>
+      ${S.issued ? `<div class="sub" style="margin-top:8px">아래 글을 복사해서 그 사람에게 DM으로 보내 주세요</div><div class="copy" id="copyText">${esc(msgFor(S.issued))}</div><div class="row" style="margin-top:8px"><button class="btn" id="copyBtn">복사</button></div>` : ''}
+    </div></section>` : ''}
+    <section class="card"><div class="card-h"><h2>${cur ? '지금 순위와 상금' : '마감 순위와 상금'}</h2><span class="sub">입장료 합계 <b class="num" style="color:var(--accent)">${fmt(d.pool)} COM</b></span></div>
+      <div class="card-b">${d.prizes.map((p) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${p.place}등 (${p.pct}%) — ${p.winner ? esc(p.winner.nick) + ' <span class="sub num">' + sgn(p.winner.score) + '</span>' : '<span class="sub">없음</span>'}</span><b class="num">${fmt(p.com)} COM</b></div>`).join('')}
+      <div class="sub" style="margin-top:8px">${cur ? '시즌은 일요일 밤 10시에 마감돼요. 마감 뒤 이 순위대로 디스코드에서 COM을 보내 주세요.' : '이 시즌은 끝났어요. 위 사람들에게 디스코드에서 상금을 보내면 돼요.'}</div></div></section>
+    <section class="card"><div class="card-h"><h2>참가자 ${d.players.length}명</h2></div><div class="scroll"><table><thead><tr><th>닉네임</th><th>코드</th><th class="r">칩</th><th class="r">순이익</th><th class="r">입장</th><th></th></tr></thead><tbody>
+      ${d.players.map((p) => { const sc = p.chips - p.entries * d.config.chips; return `<tr class="${p.status === 'ok' ? '' : 'blocked'}"><td>${esc(p.nick)}</td><td class="num">${esc(p.code)}</td><td class="r num">${fmt(p.chips)}</td><td class="r num ${sc >= 0 ? 'pos' : 'neg'}">${sgn(sc)}</td><td class="r num">${p.entries}</td>
+        <td class="r" style="white-space:nowrap">${cur && p.status === 'ok' && p.entries < d.config.maxEntries ? `<button class="btn sm" data-re="${esc(p.code)}" data-nick="${esc(p.nick)}">재입장 +${fmt(d.config.chips)}</button> ` : ''}${p.status === 'ok' ? `<button class="btn sm warn" data-block="${esc(p.code)}" data-nick="${esc(p.nick)}">정지</button>` : `<button class="btn sm" data-unblock="${esc(p.code)}">정지 풀기</button>`}</td></tr>`; }).join('') || '<tr><td colspan="6" class="sub">아직 참가자가 없어요.</td></tr>'}
+    </tbody></table></div></section>
+    <div class="row" style="margin-top:32px"><button class="btn sm" id="logout">이 기기에서 토큰 지우기</button></div>`;
+  }
+  $('app').innerHTML = h; bind();
+}
+function bind() {
+  const lg = $('login'); if (lg) { const go = () => { const v = $('tok').value.trim(); if (!v) return; S.token = v; try { localStorage.setItem(TKEY, v); } catch (e) {} load(); }; lg.onclick = go; $('tok').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
+  const lo = $('logout'); if (lo) lo.onclick = () => { if (!confirm('이 기기에 저장된 토큰을 지울까요?')) return; try { localStorage.removeItem(TKEY); } catch (e) {} S.token = null; S.data = null; render(); };
+  const pv = $('prev'); if (pv) pv.onclick = () => { S.season = shiftSeason(S.data.viewing, -1); load(); };
+  const nx = $('next'); if (nx) nx.onclick = () => { const n = shiftSeason(S.data.viewing, 1); S.season = n >= S.data.season.id ? null : n; load(); };
+  const rf = $('refresh'); if (rf) rf.onclick = load;
+  const is = $('issue'); if (is) is.onclick = async () => {
+    const nick = $('nick').value.trim(); if (!nick) { $('ierr').textContent = '닉네임을 넣어 주세요.'; return; }
+    if (S.data.players.some((p) => p.nick === nick) && !confirm(nick + '님은 이번 시즌 코드가 이미 있어요. 칩을 더 주려면 목록의 "재입장"을 쓰세요.\n그래도 새 코드를 만들까요?')) return;
+    is.disabled = true;
+    try { S.issued = await api('/admin/entry', { nick }); toast('코드를 만들었어요'); await load(); } catch (e) { $('ierr').textContent = e.message; is.disabled = false; }
+  };
+  const cb = $('copyBtn'); if (cb) cb.onclick = async () => { try { await navigator.clipboard.writeText($('copyText').textContent); toast('복사했어요'); } catch (e) { toast('직접 길게 눌러 복사해 주세요'); } };
+  document.querySelectorAll('[data-re]').forEach((b) => b.onclick = async () => {
+    if (!confirm(b.dataset.nick + '님에게서 입장료 ' + fmt(S.data.config.fee) + ' COM을 받았나요?\n확인을 누르면 칩 ' + fmt(S.data.config.chips) + '개가 추가돼요.')) return;
+    try { const r = await api('/admin/entry', { code: b.dataset.re }); S.issued = null; toast(r.nick + '님 재입장 (' + r.entries + '번째)'); load(); } catch (e) { toast(e.message); }
+  });
+  document.querySelectorAll('[data-block]').forEach((b) => b.onclick = async () => {
+    if (!confirm(b.dataset.nick + '님 코드를 정지할까요? 게임과 랭킹에서 빠져요 (나중에 풀 수 있어요).')) return;
+    try { await api('/admin/status', { code: b.dataset.block, status: 'blocked' }); load(); } catch (e) { toast(e.message); }
+  });
+  document.querySelectorAll('[data-unblock]').forEach((b) => b.onclick = async () => { try { await api('/admin/status', { code: b.dataset.unblock, status: 'ok' }); load(); } catch (e) { toast(e.message); } });
+}
+load();
+</script>
+</body>
+</html>

@@ -6,9 +6,19 @@ workers_dev = true
 [vars]
 CONFIG_URL = "https://raw.githubusercontent.com/RBRSKR/com-exchange/main/market.json"
 SITE_URL = "https://rbrskr.github.io/com-exchange/"
+ADMIN_REPO = "RBRSKR/com-exchange"
+ENTRY_FEE = "1000"
+ENTRY_CHIPS = "10000"
+MAX_ENTRIES = "3"
+PRIZE_SPLIT = "50,30,20"
 
 # MARKET_SEED는 Cloudflare 대시보드 → Worker → Settings → Variables and Secrets 에 "Secret"으로 넣는다 (여기 적지 말 것)
 
 # 매일 0시 시장 상태 저장소 (id를 비워 두면 배포할 때 자동으로 만들어진다)
 [[kv_namespaces]]
 binding = "CKPT"
+
+# 도박장 칩·입장 코드 저장소 (id를 비워 두면 배포할 때 자동으로 만들어진다)
+[[d1_databases]]
+binding = "DB"
+database_name = "com-casino"

@@ -3,8 +3,10 @@
 // To stay inside the free plan's CPU limit, the engine state at each KST midnight is saved (memory → Cache → KV)
 // and a request only computes from today's midnight. Nothing in the response reveals the seed or future prices.
 import market from '../lib/market.js';
+import games from '../lib/games.js';
+import { handleCasino, ApiError } from './casino.js';
 
-const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, OPTIONS', 'Access-Control-Max-Age': '86400' };
+const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400' };
 const CONFIG_TTL = 20;          // seconds: admin panel changes show up within about this long
 const MAX_CATCHUP_DAYS = 8;     // days of checkpoints one request may compute
 const CK_TTL = 90 * 86400;      // keep checkpoints 90 days
@@ -70,6 +72,13 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === 'OPTIONS') return new Response(null, { headers: CORS });
+    if (url.pathname.startsWith('/casino/')) {
+      try { return json(await handleCasino(request, env, url), 200, { 'Cache-Control': 'no-store' }); }
+      catch (e) {
+        const status = e instanceof ApiError ? e.status : e instanceof games.GameError ? 400 : 500;
+        return json({ error: status === 500 ? '잠시 문제가 생겼어요. 다시 시도해 주세요.' : e.message }, status);
+      }
+    }
     if (request.method !== 'GET') return json({ error: 'GET만 됩니다.' }, 405);
     if (url.pathname === '/api/data') {
       try {
