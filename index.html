@@ -102,6 +102,17 @@ tr:last-child td{border-bottom:0}
 .rpsb button .sub{display:block;font-size:12px;margin-top:4px}.rpsb button.on{border-color:var(--accent);background:#2a2210}
 .rpsshow{display:flex;justify-content:center;align-items:center;gap:20px;font-size:56px;margin:8px 0}
 .timer{font-family:var(--mono)}.timer.low{color:var(--red)}
+.ladder{width:100%;max-width:340px;display:block;margin:0 auto}
+.ladder .path{fill:none;stroke:#f0b23e;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.sticks{display:flex;gap:10px;justify-content:center}
+.stick{width:26px;height:110px;border-radius:13px;position:relative;transition:transform .15s}
+.stick.flat{background:linear-gradient(90deg,#e9cf9c,#f6e4bd,#e9cf9c);box-shadow:inset 0 0 0 2px #b98b45}
+.stick.round{background:linear-gradient(90deg,#5b3a14,#9a6a2c 45%,#5b3a14);box-shadow:inset 0 0 0 2px #3a240a}
+.stick.flat::after{content:'✕ ✕ ✕';position:absolute;inset:0;writing-mode:vertical-rl;display:grid;place-items:center;color:#8a5a20;font-size:12px;letter-spacing:6px}
+.stick.toss{animation:toss .2s linear infinite}@keyframes toss{0%{transform:translateY(0) rotate(-8deg)}50%{transform:translateY(-18px) rotate(10deg)}100%{transform:translateY(0) rotate(-8deg)}}
+.yutname{font-size:30px;font-weight:700;text-align:center;margin-top:10px;min-height:40px}
+.bigcard{transform:scale(1.6);margin:22px}
+.hilo-h{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;margin-top:8px}.hilo-h .card-pc{transform:scale(.62);margin:-14px -10px}
 .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--dim);font-size:12px;line-height:1.8}
 .foot a{color:var(--muted)}
 .spin{animation:sp .12s linear infinite}@keyframes sp{0%{opacity:.35}50%{opacity:1}100%{opacity:.35}}
@@ -178,7 +189,7 @@ function buildWheel() {
   return (wheelSVG = g);
 }
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
-const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['wheel', '돌림판'], ['slots', '슬롯머신'], ['bj', '블랙잭'], ['pvp', '👥 같이 하기']];
+const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['wheel', '돌림판'], ['slots', '슬롯머신'], ['bj', '블랙잭'], ['ladder', '사다리'], ['yut', '윷놀이'], ['hilo', '하이로우'], ['pvp', '👥 같이 하기']];
 function seasonLeft() { const s = C.info && C.info.season; if (!s) return ''; const ms = s.end - Date.now(); if (ms <= 0) return '정산 중'; const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return (d ? d + '일 ' : '') + h + '시간 ' + m + '분'; }
 function viewEntry() {
   const i = C.info;
@@ -213,6 +224,8 @@ function stageFor(g) {
   if (g === 'oddeven' || g === 'dice') return dieHTML(d ? d.die : 6, 'die');
   if (g === 'wheel') return `<div class="wheelwrap"><div class="ptr"></div><svg class="w" id="wheel" viewBox="0 0 260 260" style="transform:rotate(${C.spinRot || 0}deg)">${buildSpin()}</svg><div class="hub"><b id="hubn" class="spinhub" style="${d ? 'color:' + (d.mult ? SPINCOL[d.mult] : 'var(--muted)') : ''}">${d ? spinLabel(d.mult) : '★'}</b></div></div>`;
   if (g === 'roulette') return `<div class="wheelwrap"><div class="ptr"></div><svg class="w" id="wheel" viewBox="0 0 260 260" style="transform:rotate(${C.wheelRot || 0}deg)">${buildWheel()}</svg><div class="hub"><b id="hubn" class="${d ? d.color : ''}">${d ? d.number : ''}</b></div></div>`;
+  if (g === 'ladder') return ladderSVG(d, true);
+  if (g === 'yut') return `<div>${sticksHTML(d ? d.sticks : [true, false, true, false], false)}<div class="yutname" id="yutname">${d ? YUTN[d.result][0] + '!' : ''}</div></div>`;
   if (g === 'slots') { const rs = d ? d.reels : ['7', '7', '7'], hit = d && d.reels.every((x) => x === d.reels[0]);
     return `<div class="slotbox">${rs.map((s, i) => `<div class="reel${hit ? ' hit' : ''}" id="reel${i}"><span>${SYM[s]}</span></div>`).join('')}</div>`; }
   return '';
@@ -222,6 +235,7 @@ function viewGame() {
   let h = `<div class="tabs" role="tablist">${GAMES.map(([k, n]) => `<button data-g="${k}" class="${g === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="game">`;
   if (closed) return h + `<div class="notice">지금은 시즌 정산 시간이에요. 월요일 0시에 새 시즌이 열려요.</div></div>`;
   if (g === 'bj') return h + viewBJ() + '</div>';
+  if (g === 'hilo') return h + viewHilo() + '</div>';
   if (g === 'pvp') return h + `<div id="pvp">${pvpHTML()}</div></div>`;
   h += `<div class="stage">${stageFor(g)}</div>`;
   if (g === 'oddeven') h += `<div class="choices"><button class="btn pri" data-play="odd">홀 (1,3,5)</button><button class="btn pri" data-play="even">짝 (2,4,6)</button></div><div class="pay">맞히면 <b>1.95배</b></div>`;
@@ -239,10 +253,50 @@ function viewGame() {
       <div class="rtable">${grid}</div><div class="rout">${out.map(([k, n, c]) => `<button class="${c}${sel(k)}" data-rc="${k}">${n}</button>`).join('')}</div>
       <button class="btn pri" data-play="roulette" style="width:100%;padding:14px">룰렛 돌리기</button>`;
   }
+  if (g === 'ladder') h += `<div class="sub" style="margin-bottom:8px">출발할 줄을 누르면 바로 내려가요. 아래 칸은 매번 섞여요: <b>꽝 2칸 · ×1.5 · ×2.3</b></div>
+      <div class="choices" style="grid-template-columns:repeat(4,1fr)">${[0, 1, 2, 3].map((i) => `<button class="btn pri" data-play="${i}">${i + 1}번 줄</button>`).join('')}</div>`;
+  if (g === 'yut') h += `<div class="choices" style="grid-template-columns:repeat(5,1fr)">${Object.entries(YUTN).map(([k, [n, m]]) => `<button class="btn ${k === 'yut' || k === 'mo' ? '' : 'pri'}" data-play="${k}">${n}<br><span class="sub" style="${k === 'yut' || k === 'mo' ? '' : 'color:#17120a'}">${m}배</span></button>`).join('')}</div>
+      <div class="pay">윷가락 4개를 던져요 · 맞히면 배수만큼 · 도·걸 <b>3.8배</b>, 개 <b>2.5배</b>, 윷·모 <b>15배</b></div>`;
   if (g === 'slots') h += `<button class="btn pri" data-play="slots" style="width:100%;padding:14px">레버 당기기</button>
       <div class="pay" style="margin-top:12px">같은 그림 3개: <b>7️⃣</b> 300배 · <b>🔔</b> 100배 · <b>⭐</b> 40배 · <b>💎</b> 15배 · <b>🍀</b> 10배 · <b>🍒</b> 5배 · <b>🍒 2개</b> 2배</div>`;
   h += `<div style="margin-top:20px">${betRow()}</div>${resultLine()}${histHTML()}</div>`;
   return h;
+}
+const YUTN = { do: ['도', 3.8], gae: ['개', 2.5], geol: ['걸', 3.8], yut: ['윷', 15], mo: ['모', 15] };
+const LX = (i) => 45 + i * 70, LY = (r) => 52 + r * 16, LTOP = 34, LBOT = 214;
+function ladderSVG(d, drawn) {
+  let g = '';
+  for (let i = 0; i < 4; i++) g += `<text x="${LX(i)}" y="20" fill="${d && d.start === i ? '#f0b23e' : '#8d8a83'}" font-size="13" font-weight="700" text-anchor="middle">${i + 1}</text><line x1="${LX(i)}" y1="${LTOP}" x2="${LX(i)}" y2="${LBOT}" stroke="#5f5d58" stroke-width="3"/>`;
+  if (d) {
+    for (const [r, gap] of d.rungs) g += `<line x1="${LX(gap)}" y1="${LY(r)}" x2="${LX(gap + 1)}" y2="${LY(r)}" stroke="#5f5d58" stroke-width="3"/>`;
+    let x = d.start; const pts = [[LX(x), LTOP]];
+    for (let r = 0; r < 10; r++) { const right = d.rungs.some(([a, b]) => a === r && b === x), left = d.rungs.some(([a, b]) => a === r && b === x - 1);
+      if (right || left) { pts.push([LX(x), LY(r)]); x += right ? 1 : -1; pts.push([LX(x), LY(r)]); } }
+    pts.push([LX(x), LBOT]);
+    g += `<polyline class="path" id="lpath" points="${pts.map((p) => p.join(',')).join(' ')}" ${drawn ? '' : 'style="opacity:0"'}/>`;
+  } else g += `<text x="150" y="128" fill="#8d8a83" font-size="12" text-anchor="middle">줄을 고르면 사다리가 나타나요</text>`;
+  for (let i = 0; i < 4; i++) { const m = d && drawn ? d.bottom[i] : null, hit = d && drawn && d.end === i;
+    g += `<rect x="${LX(i) - 30}" y="${LBOT + 6}" width="60" height="30" rx="4" fill="${hit ? (m > 1 ? '#f0b23e' : '#33373f') : '#171a1f'}" stroke="#33373f"/><text x="${LX(i)}" y="${LBOT + 26}" fill="${hit && m > 1 ? '#17120a' : m === null ? '#5f5d58' : m > 1 ? '#f0b23e' : '#8d8a83'}" font-size="14" font-weight="700" text-anchor="middle">${m === null ? '?' : m ? '×' + m : '꽝'}</text>`; }
+  return `<svg class="ladder" id="ladder" viewBox="0 0 300 ${LBOT + 42}">${g}</svg>`;
+}
+const sticksHTML = (st, toss) => `<div class="sticks">${st.map((f) => `<div class="stick ${f ? 'flat' : 'round'}${toss ? ' toss' : ''}"></div>`).join('')}</div>`;
+function viewHilo() {
+  const h = C.hilo;
+  const RES = { cash: '받았어요!', lose: '틀렸어요' };
+  let out = `<div class="stage" style="flex-direction:column;gap:6px;min-height:200px">`;
+  if (h) {
+    out += `<div class="sub">${h.done ? '' : '다음 카드는 이 카드보다…'}</div>${cardHTML(h.card).replace('card-pc', 'card-pc bigcard')}
+      <div class="num" style="font-size:18px;color:var(--accent)">×${h.mult} <span class="sub">= ${fmt(Math.floor(h.bet * h.mult))}칩</span></div>
+      ${h.history.length ? `<div class="hilo-h">${h.history.map(([a, act, b, ok]) => `<span class="sub" style="display:flex;align-items:center;gap:2px">${cardHTML(a)}${act === 'high' ? '▲' : '▼'}${ok ? '✓' : '✗'}</span>`).join('')}</div>` : ''}`;
+  } else out += `<div class="sub">카드 한 장이 나와요. 다음 카드가 더 높을지 낮을지 맞혀요!</div>`;
+  out += `</div>`;
+  if (h && !h.done) {
+    const n = h.next, pct = (p) => Math.round(p * 100) + '%';
+    out += `<div class="choices" style="grid-template-columns:1fr 1fr"><button class="btn pri" data-hilo="high" ${n.high ? '' : 'disabled'}>▲ 하이 (더 높다)<br><span class="sub" style="color:#17120a">${n.high ? '×' + n.high + ' · ' + pct(n.pHigh) : '불가'}</span></button>
+      <button class="btn pri" data-hilo="low" ${n.low ? '' : 'disabled'}>▼ 로우 (더 낮다)<br><span class="sub" style="color:#17120a">${n.low ? '×' + n.low + ' · ' + pct(n.pLow) : '불가'}</span></button></div>
+      <button class="btn" data-hilo="cash" style="width:100%;padding:14px" ${h.history.length ? '' : 'disabled'}>그만하고 받기 · ${fmt(Math.floor(h.bet * h.mult))}칩</button>`;
+  } else out += `${h && h.done ? `<div class="result ${h.result === 'cash' ? 'win' : 'lose'}" style="margin:0 0 16px">${RES[h.result]} ${h.result === 'cash' ? sgn(Math.floor(h.bet * h.mult) - h.bet) : sgn(-h.bet)}칩</div>` : ''}${betRow()}<button class="btn pri" data-hilo="start" style="width:100%;padding:14px;margin-top:12px">카드 받기</button>`;
+  return out + `<div class="pay" style="margin-top:12px">A가 제일 낮고 K가 제일 높아요 · 같은 숫자가 나오면 져요 · 맞힐수록 배수가 커지고, 언제든 받을 수 있어요 (최대 ${100}배)</div>${histHTML()}`;
 }
 function cardHTML(c) {
   if (c === '??') return '<div class="card-pc back"></div>';
@@ -278,7 +332,7 @@ function viewRules() {
   ${sec('1. 입장', `디스코드에서 <b>사되</b>에게 입장료 <b class="num">${fmt(c.fee)} COM</b>을 보내면 입장 코드를 받아요. 코드를 넣으면 칩 <b class="num">${fmt(c.chips)}</b>개로 시작해요.<br>칩을 다 잃으면 다시 입장할 수 있어요 (한 시즌에 최대 ${c.maxEntries}번).`)}
   ${sec('2. 칩', '칩은 이 사이트에서만 쓰는 게임용이에요. <b>COM으로 바꿀 수 없어요.</b> 그래서 입장료보다 더 잃을 일은 없어요.')}
   ${sec('3. 시즌과 상금', `시즌은 <b>월요일 0시 ~ 일요일 밤 10시</b>예요. 마감하면 <b>순이익</b>(지금 칩 − 받은 칩) 순으로 상금을 받아요.<br>상금: ${c.prizes.length === 1 ? '<b>1등 한 명에게 ' + fmt(c.prizes[0]) + ' COM</b>' : c.prizes.map((p, k) => `${k + 1}등 ${fmt(p)} COM`).join(', ')}. 사되가 디스코드로 보내 줘요.<br>새 시즌이 되면 새 코드를 받아야 해요.`)}
-  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b><br>👥 같이 하기(오목·가위바위보): 둘이 같은 판돈을 걸고 이긴 사람이 <b>판돈 2배의 95%</b>를 가져가요. 오목은 한 수 2분, 가위바위보는 1분 안에 안 하면 져요.</div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
+  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b><br>사다리: 아래 칸 꽝 2 · <b>×1.5</b> · <b>×2.3</b><br>윷놀이: 도·걸 <b>3.8배</b>, 개 <b>2.5배</b>, 윷·모 <b>15배</b><br>하이로우: 맞힐수록 배수가 커지고, 언제든 받기 (같은 숫자는 짐)<br>👥 같이 하기(오목·가위바위보): 둘이 같은 판돈을 걸고 이긴 사람이 <b>판돈 2배의 95%</b>를 가져가요. 오목은 한 수 2분, 가위바위보는 1분 안에 안 하면 져요.</div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
   ${C.info && C.info.me ? `<div style="margin-top:16px"><button class="btn" id="logout2">이 기기에서 코드 지우기 (나가기)</button></div>` : ''}
   ${sec('5. 꼭 지켜 주세요', '입장 코드는 비밀번호와 같아요. 다른 사람에게 보여 주지 마세요.<br>버그를 이용하거나 남의 코드를 쓰면 코드가 정지돼요.<br><b>재미로만 즐겨요!</b> 너무 빠져들면 잠깐 쉬어 가세요.')}`;
 }
@@ -306,7 +360,7 @@ function bind() {
   const en = $('enter'); if (en) { const go = async () => { const v = $('codeIn').value.trim(); if (!v) return; C.code = v; try { localStorage.setItem(KEY, v); } catch (e) {} C.err = ''; await load(); if (!C.info.me && !C.err) C.err = '코드를 확인해 주세요.'; }; en.onclick = go; $('codeIn').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
   [$('logout'), $('logout2')].forEach((lo) => { if (lo) lo.onclick = () => { C.code = null; C.bj = null; C.last = null; C.hist = []; try { localStorage.removeItem(KEY); } catch (e) {} load(); }; });
   document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => { C.view = b.dataset.v; render(); window.scrollTo(0, 0); });
-  document.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { C.game = b.dataset.g; C.last = null; render(); if (C.game === 'pvp') pvpTick(true); });
+  document.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { C.game = b.dataset.g; C.last = null; render(); if (C.game === 'pvp') pvpTick(true); if (C.game === 'hilo' && !C.hilo) hilo('view'); });
   bindPvp();
   document.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => { $('bet').value = Math.min(C.info.me.chips, (Number($('bet').value) || 0) + Number(b.dataset.add)); getBet(); });
   document.querySelectorAll('[data-half]').forEach((b) => b.onclick = () => { $('bet').value = Math.max(10, Math.floor(C.info.me.chips / 2)); getBet(); });
@@ -315,14 +369,26 @@ function bind() {
   document.querySelectorAll('[data-rc]').forEach((b) => b.onclick = () => { C.rchoice = b.dataset.rc; render(); });
   document.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => play(b.dataset.play));
   document.querySelectorAll('[data-bj]').forEach((b) => b.onclick = () => bj(b.dataset.bj));
+  document.querySelectorAll('[data-hilo]').forEach((b) => b.onclick = () => hilo(b.dataset.hilo));
 }
-function lockButtons(on) { C.busy = on; document.querySelectorAll('[data-play],[data-bj],[data-g]').forEach((b) => b.disabled = on); }
+function lockButtons(on) { C.busy = on; document.querySelectorAll('[data-play],[data-bj],[data-hilo],[data-g]').forEach((b) => b.disabled = on); }
 // 결과는 서버가 먼저 정하고, 화면은 그 결과에 맞춰 멈추는 연출만 한다.
 async function animate(game, req) {
   if (game === 'oddeven' || game === 'dice') {
     const t0 = Date.now(); let r = null; req.then((x) => r = x, () => r = false);
     while (Date.now() - t0 < 900 || r === null) { const d = $('die'); if (d) { d.outerHTML = dieHTML(1 + Math.floor(Math.random() * 6), 'die'); $('die').classList.add('roll'); } await sleep(110); }
     if (r) $('die').outerHTML = dieHTML(r.detail.die, 'die');
+    return req;
+  }
+  if (game === 'ladder') {
+    const r = await req, st = document.querySelector('.stage'); st.innerHTML = ladderSVG(r.detail, false);
+    const pl = $('lpath'), len = pl.getTotalLength(); pl.style.strokeDasharray = len; pl.style.strokeDashoffset = len; pl.style.opacity = 1;
+    pl.getBoundingClientRect(); pl.style.transition = 'stroke-dashoffset 2.4s linear'; pl.style.strokeDashoffset = 0;
+    await sleep(2500); return r;
+  }
+  if (game === 'yut') {
+    const t0 = Date.now(); let r = null; req.then((x) => r = x, () => r = false);
+    while (Date.now() - t0 < 1000 || r === null) { const st = document.querySelector('.stage'); st.innerHTML = `<div>${sticksHTML([0, 1, 2, 3].map(() => Math.random() < 0.5), true)}<div class="yutname">…</div></div>`; await sleep(160); }
     return req;
   }
   if (game === 'wheel') {
@@ -362,6 +428,7 @@ async function play(choice) {
   if (bet > C.info.me.chips) return toast('칩이 부족해요.');
   if (game === 'roulette') choice = C.rchoice;
   if (game === 'slots' || game === 'wheel') choice = '';
+  if (game === 'yut' || game === 'ladder') choice = String(choice);
   lockButtons(true);
   try {
     const r = await animate(game, api('/play', { code: C.code, game, bet, choice }));
@@ -371,6 +438,18 @@ async function play(choice) {
   } catch (e) { toast(e.message); if (e.status === 403 || e.status === 404) { await load(); } }
   lockButtons(false); render();
   refreshRank();
+}
+async function hilo(action) {
+  if (C.busy) return;
+  const body = { code: C.code, action };
+  if (action === 'start') { const bet = getBet(); if (!(bet >= 10)) return toast('최소 10칩부터 걸 수 있어요.'); if (bet > C.info.me.chips) return toast('칩이 부족해요.'); body.bet = bet; }
+  lockButtons(true);
+  try {
+    const r = await api('/hilo', body); if (action !== 'view') await sleep(300);
+    C.hilo = r.hilo; C.info.me = Object.assign(C.info.me, r.me, { rank: C.info.me.rank });
+    if (r.hilo && r.hilo.done && action !== 'view') C.hist.push({ g: '하이로우', d: r.payout - r.hilo.bet });
+  } catch (e) { toast(e.message); }
+  lockButtons(false); render(); if (action !== 'view') refreshRank();
 }
 async function bj(action) {
   if (C.busy) return;

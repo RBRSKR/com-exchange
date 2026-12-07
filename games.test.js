@@ -102,3 +102,38 @@ test('돌림판: 칸 구성과 환급률', () => {
   assert.ok(Math.abs(W.reduce((a, b) => a + b, 0) / 24 - 0.9583) < 0.001);
   for (let i = 0; i < 24; i++) { const r = games.SIMPLE.wheel({ int: () => i }); assert.equal(r.mult, W[i]); assert.equal(r.detail.index, i); }
 });
+
+test('사다리: 고른 줄에서 출발해 길을 따라감, 환급률 95%', () => {
+  const g = require('./lib/games.js');
+  assert.throws(() => g.SIMPLE.ladder(G.cryptoRng, '4')); assert.throws(() => g.SIMPLE.ladder(G.cryptoRng, ''));
+  let tot = 0; const N = 40000, hits = [0, 0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    const r = g.SIMPLE.ladder(G.cryptoRng, String(i % 4)); tot += r.mult; hits[r.detail.end]++;
+    // 길 다시 따라가 보기
+    let x = r.detail.start; for (let row = 0; row < 10; row++) { if (r.detail.rungs.some(([a, b]) => a === row && b === x)) x++; else if (r.detail.rungs.some(([a, b]) => a === row && b === x - 1)) x--; }
+    assert.equal(x, r.detail.end); assert.equal(r.mult, r.detail.bottom[x]);
+    for (const [row, gap] of r.detail.rungs) assert.ok(!r.detail.rungs.some(([a, b]) => a === row && b === gap + 1), 'no touching rungs');
+  }
+  assert.ok(Math.abs(tot / N - 0.95) < 0.02, 'rtp ' + tot / N);
+});
+test('윷: 확률대로 정확한 환급률', () => {
+  const g = require('./lib/games.js');
+  for (const [k, v] of Object.entries(g.YUT)) {
+    let ev = 0; for (let m = 0; m < 16; m++) { let i = 0; const r = g.SIMPLE.yut({ int: () => (m >> (i++)) & 1 }, k); ev += r.mult / 16; }
+    assert.ok(ev > 0.93 && ev <= 0.96, k + ' ' + ev);
+  }
+  assert.throws(() => g.SIMPLE.yut(G.cryptoRng, 'x'));
+});
+test('하이로우: 맞히면 배수 증가, 틀리거나 같으면 끝, 받기', () => {
+  const g = require('./lib/games.js'), q = (...xs) => ({ int: () => xs.shift() });
+  let s = g.hiloStart(q(4, 0), 100); assert.equal(s.card, '5S');
+  g.hiloAction(q(9, 0), s, 'high'); assert.equal(s.card, '10S'); assert.equal(s.mult, Math.floor(0.95 / (8 / 13) * 100) / 100); assert.ok(!s.done);
+  assert.throws(() => g.hiloStart(q(12, 0), 1) && g.hiloAction(q(), g.hiloStart(q(12, 0), 1), 'high'), /K보다/);
+  g.hiloAction(q(9, 1), s, 'low'); assert.ok(s.done); assert.equal(s.result, 'lose'); assert.equal(s.mult, 0); // 같은 숫자 → 짐
+  s = g.hiloStart(q(6, 0), 100); assert.throws(() => g.hiloAction(q(), s, 'cash'));
+  g.hiloAction(q(0, 0), s, 'low'); g.hiloAction(q(), s, 'cash'); assert.equal(s.result, 'cash'); assert.ok(s.mult > 1);
+  // 무작위로 한 번만 맞히고 받는 전략의 환급률 ≈ 0.95
+  let tot = 0; const N = 60000;
+  for (let i = 0; i < N; i++) { const t = g.hiloStart(G.cryptoRng, 1), o = g.hiloOdds(t.card); g.hiloAction(G.cryptoRng, t, o.high >= o.low ? 'high' : 'low'); if (!t.done) g.hiloAction(G.cryptoRng, t, 'cash'); tot += t.mult; }
+  assert.ok(Math.abs(tot / N - 0.95) < 0.02, 'rtp ' + tot / N);
+});

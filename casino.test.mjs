@@ -214,3 +214,26 @@ test('방: 가위바위보 비김 → 다시, 시간 초과, 기권, 방 닫기 
   assert.equal((await call('GET', '/casino/info?code=' + H)).j.me.chips, before);
   // 칩 총합 보존: 모든 칩 + 수수료 = 입장 칩
 });
+
+test('새 게임 서버: 사다리·윷 플레이, 하이로우 칩 계산', async () => {
+  const K = (await call('POST', '/casino/admin/entry', { nick: '보드게임' }, 'good')).j.code;
+  let chips = 10000;
+  for (const [game, choice] of [['ladder', '2'], ['yut', 'gae'], ['yut', 'mo'], ['wheel', '']]) for (let i = 0; i < 10; i++) {
+    const r = await call('POST', '/casino/play', { code: K, game, bet: 100, choice }); assert.equal(r.status, 200, JSON.stringify(r.j));
+    chips += r.j.payout - 100; assert.equal(r.j.me.chips, chips);
+  }
+  assert.equal((await call('POST', '/casino/play', { code: K, game: 'ladder', bet: 100, choice: '9' })).status, 400);
+  for (let round = 0; round < 25; round++) {
+    let r = await call('POST', '/casino/hilo', { code: K, action: 'start', bet: 200 }); assert.equal(r.status, 200, JSON.stringify(r.j));
+    chips -= 200; assert.equal(r.j.me.chips, chips);
+    assert.equal((await call('POST', '/casino/hilo', { code: K, action: 'start', bet: 200 })).status, 400);
+    const sc = (await call('GET', '/casino/info?code=' + K)).j.me.score; assert.equal(sc, chips + 200 - 10000, 'bet in play counts');
+    let h = r.j.hilo;
+    while (!h.done) {
+      const act = h.history.length >= 2 ? 'cash' : (h.next.pHigh >= h.next.pLow ? 'high' : 'low');
+      r = await call('POST', '/casino/hilo', { code: K, action: act }); assert.equal(r.status, 200, JSON.stringify(r.j)); h = r.j.hilo;
+    }
+    chips += r.j.payout; assert.equal(r.j.me.chips, chips); assert.equal(r.j.payout, Math.floor(200 * h.mult));
+  }
+  assert.equal((await call('POST', '/casino/hilo', { code: K, action: 'high' })).status, 400);
+});

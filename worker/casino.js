@@ -42,6 +42,7 @@ async function ensureSchema(db) {
       bet INTEGER NOT NULL, payout INTEGER NOT NULL, detail TEXT)`),
     db.prepare('CREATE INDEX IF NOT EXISTS plays_code ON plays(code)'),
     ...roomSchema(db),
+    db.prepare('CREATE TABLE IF NOT EXISTS sessions (code TEXT NOT NULL, game TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (code, game))'),
   ]);
   schemaReady = true;
 }
@@ -69,6 +70,8 @@ function checkBet(bet, chips) {
 async function leaderboard(db, cfg, season, limit) {
   const { results } = await db.prepare("SELECT code, nick, chips, entries, bj FROM players WHERE season = ? AND status = 'ok'").bind(season).all();
   const held = await heldChips(db, season);
+  const { results: ses } = await db.prepare("SELECT s.code, s.state FROM sessions s JOIN players p ON p.code = s.code WHERE p.season = ?").bind(season).all();
+  for (const x of ses) { const st = JSON.parse(x.state); if (!st.done) held.set(x.code, (held.get(x.code) || 0) + st.bet); }
   const rows = results.map((p) => ({ code: p.code, nick: p.nick, chips: p.chips, entries: p.entries, score: score(p, cfg, held.get(p.code)) }))
     .sort((a, b) => b.score - a.score || b.chips - a.chips);
   const pool = results.reduce((a, p) => a + p.entries, 0) * cfg.fee;
@@ -147,6 +150,35 @@ export async function handleCasino(request, env, url, rng) {
     if (st.done) await db.prepare('INSERT INTO plays (code, at, game, bet, payout, detail) VALUES (?, ?, ?, ?, ?, ?)').bind(p.code, now, 'blackjack', st.bet, payout, JSON.stringify({ player: st.player, dealer: st.dealer, result: st.result })).run();
     const me = await getPlayer(db, p.code);
     return { bj: games.bjView(st), payout, me: meView(me, cfg, null) };
+  }
+
+  if (path === '/hilo' && request.method === 'POST') {
+    const q = await body(request), p = await getPlayer(db, q.code); requirePlayable(p, now);
+    const row = await db.prepare("SELECT state FROM sessions WHERE code = ? AND game = 'hilo'").bind(p.code).first();
+    const prevRaw = row ? row.state : null, cur = prevRaw ? JSON.parse(prevRaw) : null;
+    let st, cost = 0;
+    if (q.action === 'start') {
+      if (cur && !cur.done) fail('진행 중인 하이로우부터 끝내 주세요.');
+      checkBet(q.bet, p.chips); st = games.hiloStart(rng, q.bet); cost = q.bet;
+    } else if (q.action === 'view') {
+      return { hilo: games.hiloView(cur), payout: 0, me: meView(p, cfg, null) };
+    } else {
+      if (!cur || cur.done) fail('진행 중인 하이로우가 없어요.');
+      st = games.hiloAction(rng, cur, q.action);
+    }
+    const payout = st.done ? Math.floor(st.bet * st.mult) : 0;
+    if (cost) {
+      const r = await db.prepare("UPDATE players SET chips = chips - ?1, updated_at = ?2 WHERE code = ?3 AND chips >= ?1 AND status = 'ok'").bind(cost, now, p.code).run();
+      if (!r.meta || r.meta.changes !== 1) fail('칩이 부족해요.', 409);
+    }
+    const w = prevRaw === null
+      ? await db.prepare("INSERT OR IGNORE INTO sessions (code, game, state, updated_at) VALUES (?, 'hilo', ?, ?)").bind(p.code, JSON.stringify(st), now).run()
+      : await db.prepare("UPDATE sessions SET state = ?, updated_at = ? WHERE code = ? AND game = 'hilo' AND state = ?").bind(JSON.stringify(st), now, p.code, prevRaw).run();
+    if (!w.meta || w.meta.changes !== 1) { if (cost) await db.prepare('UPDATE players SET chips = chips + ? WHERE code = ?').bind(cost, p.code).run(); fail('다른 곳에서 동시에 진행됐어요. 다시 시도해 주세요.', 409); }
+    if (payout) await db.prepare('UPDATE players SET chips = chips + ?, updated_at = ? WHERE code = ?').bind(payout, now, p.code).run();
+    if (st.done) await db.prepare('INSERT INTO plays (code, at, game, bet, payout, detail) VALUES (?, ?, ?, ?, ?, ?)').bind(p.code, now, 'hilo', st.bet, payout, JSON.stringify({ history: st.history, result: st.result })).run();
+    const me = await getPlayer(db, p.code);
+    return { hilo: games.hiloView(st), payout, me: meView(me, cfg, null) };
   }
 
   if (path === '/rooms' || path.startsWith('/room')) {
