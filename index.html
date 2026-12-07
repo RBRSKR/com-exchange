@@ -47,10 +47,26 @@ input:focus{outline:1px solid var(--accent);border-color:var(--accent)}
 .tabs button.on{color:var(--text);border-bottom-color:var(--accent)}
 .game{padding:24px 0}
 .stage{min-height:132px;display:flex;align-items:center;justify-content:center;gap:12px;border:1px solid var(--line);background:var(--bg2);margin-bottom:16px;padding:16px;flex-wrap:wrap}
-.die{width:72px;height:72px;border:1px solid var(--line2);display:grid;place-items:center;font:600 34px var(--mono);background:var(--bg)}
-.reel{width:84px;height:96px;border:1px solid var(--line2);display:grid;place-items:center;font:600 26px var(--mono);background:var(--bg)}
-.ball{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;font:600 30px var(--mono);border:2px solid var(--line2)}
-.ball.red{background:#5a1d20;border-color:var(--red)}.ball.black{background:#111;border-color:#555}.ball.green{background:#123d27;border-color:var(--ok)}
+.die{width:84px;height:84px;border-radius:14px;background:#f2efe8;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:12px;box-shadow:inset 0 -4px 0 #cfc9bd,0 6px 14px #0008}
+.die i{width:15px;height:15px;border-radius:50%;background:#16171a;place-self:center;visibility:hidden}.die i.on{visibility:visible}.die.one i.on{background:#c3242b;width:20px;height:20px}
+.die.roll{animation:roll .18s linear infinite}@keyframes roll{0%{transform:rotate(-14deg) translateY(-4px)}50%{transform:rotate(12deg) translateY(2px)}100%{transform:rotate(-14deg) translateY(-4px)}}
+.slotbox{display:flex;gap:8px;padding:12px;border-radius:12px;background:#1d1a14;border:2px solid #5a4a20;box-shadow:inset 0 0 0 4px #0b0c0e}
+.reel{width:78px;height:96px;border-radius:6px;background:linear-gradient(#cfcac0,#f7f4ee 30%,#f7f4ee 70%,#cfcac0);display:grid;place-items:center;font-size:44px;line-height:1;overflow:hidden}
+.reel.spin span{animation:rs .09s linear infinite;filter:blur(1.5px)}@keyframes rs{from{transform:translateY(-40px)}to{transform:translateY(40px)}}
+.reel.hit{box-shadow:0 0 0 3px var(--accent)}
+.wheelwrap{position:relative;width:260px;height:260px}
+.wheelwrap svg.w{width:100%;height:100%;transition:transform 4s cubic-bezier(.12,.62,.16,1)}
+.wheelwrap .ptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:20px solid var(--accent);filter:drop-shadow(0 2px 2px #000)}
+.wheelwrap .hub{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
+.wheelwrap .hub b{width:84px;height:84px;border-radius:50%;background:#1d1a14;border:2px solid #5a4a20;display:grid;place-items:center;font:600 30px var(--mono)}
+.hub b.red{color:#ff6b6f}.hub b.green{color:var(--ok)}
+.rtable{display:grid;grid-template-columns:30px repeat(12,1fr);gap:2px;margin-bottom:6px;font:600 12px var(--mono)}
+.rtable button,.rout button{border:1px solid #2c4a37;background:#123d27;color:#fff;padding:0;height:34px;border-radius:2px;cursor:pointer}
+.rtable .rd{background:#7a1f24;border-color:#93353a}.rtable .bk{background:#16171a;border-color:#33373f}
+.rtable .z{grid-row:span 3;height:auto;background:#1c6b3e}
+.rtable button.sel,.rout button.sel{outline:2px solid var(--accent);outline-offset:-2px;box-shadow:inset 0 0 0 20px #f0b23e33}
+.rout{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;margin-bottom:12px;font-size:12px}
+.rout .dz{grid-column:span 2}.rout .rd{background:#7a1f24}.rout .bk{background:#16171a}
 .card-pc{width:52px;height:74px;border:1px solid var(--line2);background:#f2efe8;color:#111;display:flex;flex-direction:column;justify-content:space-between;padding:4px 6px;font:600 16px var(--mono)}
 .card-pc.r{color:#c3242b}.card-pc.back{background:repeating-linear-gradient(45deg,#2a2d33 0 6px,#1d1f24 6px 12px);border-color:var(--line2)}
 .card-pc small{align-self:flex-end;font-size:14px}
@@ -113,7 +129,27 @@ async function load() {
 }
 
 // ---------- views ----------
-const SYM = { '7': '7', BAR: 'BAR', STAR: '★', DIA: '◆', CLUB: '♣', HEART: '♥' };
+const SYM = { '7': '7️⃣', BAR: '🔔', STAR: '⭐', DIA: '💎', CLUB: '🍀', HEART: '🍒' };
+const WHEEL = [0, 32, 15, 19, 4, 21, 2, 25, 17, 34, 6, 27, 13, 36, 11, 30, 8, 23, 10, 5, 24, 16, 33, 1, 20, 14, 31, 9, 22, 18, 29, 7, 28, 12, 35, 3, 26];
+const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36]);
+const colorOf = (n) => n === 0 ? 'green' : REDS.has(n) ? 'red' : 'black';
+const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+const dieHTML = (n, id) => `<div class="die${n === 1 ? ' one' : ''}"${id ? ` id="${id}"` : ''}>${[...Array(9)].map((_, i) => `<i class="${(PIPS[n] || []).includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
+let wheelSVG = '';
+function buildWheel() {
+  if (wheelSVG) return wheelSVG;
+  const a = 360 / 37, R = 128, r = 92, cx = 130, P = (rad, deg) => { const t = (deg - 90) * Math.PI / 180; return (cx + rad * Math.cos(t)).toFixed(2) + ',' + (cx + rad * Math.sin(t)).toFixed(2); };
+  let g = `<circle cx="130" cy="130" r="129" fill="#3a2a12"/>`;
+  WHEEL.forEach((n, i) => {
+    const s = i * a - a / 2, e = s + a, col = n === 0 ? '#1c8a4c' : REDS.has(n) ? '#b8262d' : '#16171a';
+    g += `<path d="M${P(r, s)} L${P(R, s)} A${R},${R} 0 0 1 ${P(R, e)} L${P(r, e)} A${r},${r} 0 0 0 ${P(r, s)}Z" fill="${col}" stroke="#c9a24a" stroke-width=".6"/>`;
+    const [tx, ty] = P(111, i * a).split(',');
+    g += `<text x="${tx}" y="${ty}" fill="#fff" font-size="11" font-weight="600" font-family="IBM Plex Mono,monospace" text-anchor="middle" dominant-baseline="central" transform="rotate(${(i * a).toFixed(2)} ${tx} ${ty})">${n}</text>`;
+  });
+  g += `<circle cx="130" cy="130" r="${r}" fill="#0f1a13" stroke="#c9a24a" stroke-width="1.5"/>`;
+  for (let k = 0; k < 8; k++) g += `<line x1="${P(40, k * 45).split(',')[0]}" y1="${P(40, k * 45).split(',')[1]}" x2="${P(r - 2, k * 45).split(',')[0]}" y2="${P(r - 2, k * 45).split(',')[1]}" stroke="#2a3a2f" stroke-width="2"/>`;
+  return (wheelSVG = g);
+}
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
 const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['roulette', '룰렛'], ['slots', '슬롯머신'], ['bj', '블랙잭']];
 function seasonLeft() { const s = C.info && C.info.season; if (!s) return ''; const ms = s.end - Date.now(); if (ms <= 0) return '정산 중'; const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return (d ? d + '일 ' : '') + h + '시간 ' + m + '분'; }
@@ -147,9 +183,10 @@ const histHTML = () => C.hist.length ? `<div class="hist">${C.hist.slice(-12).re
 
 function stageFor(g) {
   const d = C.last && C.last.game === g ? C.last.detail : null;
-  if (g === 'oddeven' || g === 'dice') return `<div class="die" id="die">${d ? d.die : '?'}</div>`;
-  if (g === 'roulette') return `<div class="ball ${d ? d.color : ''}" id="ball">${d ? d.number : '?'}</div>`;
-  if (g === 'slots') return (d ? d.reels : ['7', 'BAR', 'STAR']).map((s, i) => `<div class="reel" id="reel${i}">${SYM[s]}</div>`).join('');
+  if (g === 'oddeven' || g === 'dice') return dieHTML(d ? d.die : 6, 'die');
+  if (g === 'roulette') return `<div class="wheelwrap"><div class="ptr"></div><svg class="w" id="wheel" viewBox="0 0 260 260" style="transform:rotate(${C.wheelRot || 0}deg)">${buildWheel()}</svg><div class="hub"><b id="hubn" class="${d ? d.color : ''}">${d ? d.number : ''}</b></div></div>`;
+  if (g === 'slots') { const rs = d ? d.reels : ['7', '7', '7'], hit = d && d.reels.every((x) => x === d.reels[0]);
+    return `<div class="slotbox">${rs.map((s, i) => `<div class="reel${hit ? ' hit' : ''}" id="reel${i}"><span>${SYM[s]}</span></div>`).join('')}</div>`; }
   return '';
 }
 function viewGame() {
@@ -161,14 +198,18 @@ function viewGame() {
   if (g === 'oddeven') h += `<div class="choices"><button class="btn pri" data-play="odd">홀 (1,3,5)</button><button class="btn pri" data-play="even">짝 (2,4,6)</button></div><div class="pay">맞히면 <b>1.95배</b></div>`;
   if (g === 'dice') h += `<div class="choices"><button class="btn pri" data-play="small">소 (1~3)</button><button class="btn pri" data-play="big">대 (4~6)</button>${[1, 2, 3, 4, 5, 6].map((n) => `<button class="btn" data-play="${n}">${n}</button>`).join('')}</div><div class="pay">대·소 맞히면 <b>1.95배</b> · 숫자 맞히면 <b>5.7배</b></div>`;
   if (g === 'roulette') {
-    const opts = [['red', '빨강', 2], ['black', '검정', 2], ['odd', '홀', 2], ['even', '짝', 2], ['low', '1~18', 2], ['high', '19~36', 2], ['d1', '1~12', 3], ['d2', '13~24', 3], ['d3', '25~36', 3]];
-    const isNum = /^n\d+$/.test(C.rchoice);
-    h += `<div class="choices">${opts.map(([k, n, m]) => `<button class="btn ${C.rchoice === k ? 'on' : ''}" data-rc="${k}">${n} <span class="sub">${m}배</span></button>`).join('')}</div>
-      <div class="row" style="margin-bottom:16px"><span class="sub">숫자 하나 (0~36, 36배)</span><input id="rnum" type="number" min="0" max="36" inputmode="numeric" style="width:90px;font-family:var(--mono)" value="${isNum ? C.rchoice.slice(1) : ''}" placeholder="숫자"><span class="sub">${isNum ? '선택됨: ' + C.rchoice.slice(1) : ''}</span></div>
+    const sel = (k) => C.rchoice === k ? ' sel' : '';
+    let grid = `<button class="z${sel('n0')}" data-rc="n0">0</button>`;
+    for (const row of [3, 2, 1]) for (let c = 0; c < 12; c++) { const n = c * 3 + row; grid += `<button class="${REDS.has(n) ? 'rd' : 'bk'}${sel('n' + n)}" data-rc="n${n}" style="grid-row:${4 - row};grid-column:${c + 2}">${n}</button>`; }
+    const out = [['d1', '1st 12', 'dz'], ['d2', '2nd 12', 'dz'], ['d3', '3rd 12', 'dz'], ['low', '1~18', ''], ['even', '짝', ''], ['red', '빨강', 'rd'], ['black', '검정', 'bk'], ['odd', '홀', ''], ['high', '19~36', '']];
+    const name = { red: '빨강 (2배)', black: '검정 (2배)', odd: '홀 (2배)', even: '짝 (2배)', low: '1~18 (2배)', high: '19~36 (2배)', d1: '1~12 (3배)', d2: '13~24 (3배)', d3: '25~36 (3배)' };
+    const pick = /^n\d+$/.test(C.rchoice) ? '숫자 ' + C.rchoice.slice(1) + ' (36배)' : name[C.rchoice];
+    h += `<div class="sub" style="margin-bottom:6px">테이블에서 걸 곳을 눌러요 · 지금 선택: <b style="color:var(--accent)">${pick}</b></div>
+      <div class="rtable">${grid}</div><div class="rout">${out.map(([k, n, c]) => `<button class="${c}${sel(k)}" data-rc="${k}">${n}</button>`).join('')}</div>
       <button class="btn pri" data-play="roulette" style="width:100%;padding:14px">룰렛 돌리기</button>`;
   }
   if (g === 'slots') h += `<button class="btn pri" data-play="slots" style="width:100%;padding:14px">레버 당기기</button>
-      <div class="pay" style="margin-top:12px">같은 그림 3개: <b>7</b> 300배 · <b>BAR</b> 100배 · <b>★</b> 40배 · <b>◆</b> 15배 · <b>♣</b> 10배 · <b>♥</b> 5배 · <b>♥ 2개</b> 2배</div>`;
+      <div class="pay" style="margin-top:12px">같은 그림 3개: <b>7️⃣</b> 300배 · <b>🔔</b> 100배 · <b>⭐</b> 40배 · <b>💎</b> 15배 · <b>🍀</b> 10배 · <b>🍒</b> 5배 · <b>🍒 2개</b> 2배</div>`;
   h += `<div style="margin-top:20px">${betRow()}</div>${resultLine()}${histHTML()}</div>`;
   return h;
 }
@@ -240,16 +281,39 @@ function bind() {
   document.querySelectorAll('[data-max]').forEach((b) => b.onclick = () => { $('bet').value = C.info.me.chips; getBet(); });
   document.querySelectorAll('[data-reset]').forEach((b) => b.onclick = () => { $('bet').value = 10; getBet(); });
   document.querySelectorAll('[data-rc]').forEach((b) => b.onclick = () => { C.rchoice = b.dataset.rc; render(); });
-  const rn = $('rnum'); if (rn) rn.onchange = () => { const n = Math.floor(Number(rn.value)); if (rn.value !== '' && n >= 0 && n <= 36) { C.rchoice = 'n' + n; render(); } };
   document.querySelectorAll('[data-play]').forEach((b) => b.onclick = () => play(b.dataset.play));
   document.querySelectorAll('[data-bj]').forEach((b) => b.onclick = () => bj(b.dataset.bj));
 }
 function lockButtons(on) { C.busy = on; document.querySelectorAll('[data-play],[data-bj],[data-g]').forEach((b) => b.disabled = on); }
-async function animate(game) {
-  const t0 = Date.now(), dur = 700;
-  if (game === 'oddeven' || game === 'dice') { const d = $('die'); d.classList.add('spin'); while (Date.now() - t0 < dur) { d.textContent = 1 + Math.floor(Math.random() * 6); await sleep(60); } d.classList.remove('spin'); }
-  if (game === 'roulette') { const b = $('ball'); b.className = 'ball'; while (Date.now() - t0 < dur + 300) { b.textContent = Math.floor(Math.random() * 37); await sleep(50); } }
-  if (game === 'slots') { const keys = Object.keys(SYM); while (Date.now() - t0 < dur + 300) { for (let i = 0; i < 3; i++) $('reel' + i).textContent = SYM[keys[Math.floor(Math.random() * 6)]]; await sleep(60); } }
+// 결과는 서버가 먼저 정하고, 화면은 그 결과에 맞춰 멈추는 연출만 한다.
+async function animate(game, req) {
+  if (game === 'oddeven' || game === 'dice') {
+    const t0 = Date.now(); let r = null; req.then((x) => r = x, () => r = false);
+    while (Date.now() - t0 < 900 || r === null) { const d = $('die'); if (d) { d.outerHTML = dieHTML(1 + Math.floor(Math.random() * 6), 'die'); $('die').classList.add('roll'); } await sleep(110); }
+    if (r) $('die').outerHTML = dieHTML(r.detail.die, 'die');
+    return req;
+  }
+  if (game === 'roulette') {
+    const hub = $('hubn'); hub.textContent = ''; hub.className = '';
+    const r = await req, w = $('wheel'), a = 360 / 37, i = WHEEL.indexOf(r.detail.number);
+    const cur = C.wheelRot || 0, want = ((-i * a) % 360 + 360) % 360;
+    C.wheelRot = cur + 360 * 5 + ((want - (cur % 360)) + 360) % 360;
+    w.style.transform = 'rotate(' + C.wheelRot + 'deg)';
+    await sleep(4100); return r;
+  }
+  if (game === 'slots') {
+    const keys = Object.keys(SYM), stopped = [false, false, false]; let r = null; req.then((x) => r = x, () => r = false);
+    for (let k = 0; k < 3; k++) { $('reel' + k).classList.remove('hit'); $('reel' + k).classList.add('spin'); }
+    const t0 = Date.now(); let next = 0;
+    while (next < 3) {
+      for (let k = 0; k < 3; k++) if (!stopped[k]) $('reel' + k).firstChild.textContent = SYM[keys[Math.floor(Math.random() * 6)]];
+      if (r === false) break;
+      if (r && Date.now() - t0 > 700 + next * 450) { const el = $('reel' + next); el.classList.remove('spin'); el.firstChild.textContent = SYM[r.detail.reels[next]]; stopped[next++] = true; }
+      await sleep(70);
+    }
+    return req;
+  }
+  return req;
 }
 async function play(choice) {
   if (C.busy) return;
@@ -260,7 +324,7 @@ async function play(choice) {
   if (game === 'slots') choice = '';
   lockButtons(true);
   try {
-    const [r] = await Promise.all([api('/play', { code: C.code, game, bet, choice }), animate(game)]);
+    const r = await animate(game, api('/play', { code: C.code, game, bet, choice }));
     C.last = { game, bet, payout: r.payout, detail: r.detail };
     C.hist.push({ g: GAMES.find((x) => x[0] === game)[1], d: r.payout - bet });
     C.info.me = Object.assign(C.info.me, r.me, { rank: C.info.me.rank });
