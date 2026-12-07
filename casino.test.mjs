@@ -139,3 +139,78 @@ test('주식 API는 그대로 GET만', async () => {
   const r = await worker.fetch(new Request('https://w/api/data', { method: 'POST' }), env, ctx);
   assert.equal(r.status, 405);
 });
+
+// ---------------- 같이 하는 게임 ----------------
+const pvp = (await import('./lib/pvp.js')).default;
+test('오목 규칙: 다섯 개, 여섯 개, 대각선, 차례, 겹침', () => {
+  let st = pvp.newState('gomoku');
+  const play = (who, x, y) => { const r = pvp.gomokuMove(st, who, x, y); st = r.state; return r; };
+  for (let i = 0; i < 4; i++) { assert.equal(play('host', i, 7).done, false); play('guest', i, 8); }
+  assert.throws(() => pvp.gomokuMove(st, 'guest', 9, 9), /차례/);
+  assert.throws(() => pvp.gomokuMove(st, 'host', 0, 7), /이미/);
+  const r = play('host', 4, 7); assert.equal(r.done, true); assert.equal(r.winner, 'host'); assert.equal(r.state.line.length, 5);
+  st = pvp.newState('gomoku');
+  for (let i = 0; i < 5; i++) { play('host', i, i); if (i < 4) play('guest', 14, i); }
+  assert.equal(st.line.length, 5);
+  st = pvp.newState('gomoku'); // 장목(6개)도 승리
+  for (const x of [0, 1, 2, 4, 5]) { play('host', x, 0); play('guest', x, 3); }
+  assert.equal(play('host', 3, 0).winner, 'host'); assert.equal(st.line.length, 6);
+});
+test('가위바위보 규칙과 숨김', () => {
+  let st = pvp.newState('rps'); let r = pvp.rpsMove(st, 'host', 'rock'); st = r.state;
+  const v = pvp.viewState('rps', st, 'guest'); assert.equal(v.mine, null); assert.equal(v.otherReady, true); assert.ok(!JSON.stringify(v).includes('rock'));
+  r = pvp.rpsMove(st, 'guest', 'rock'); assert.equal(r.done, false); assert.ok(r.tie); st = r.state;
+  st = pvp.rpsMove(st, 'host', 'paper').state; r = pvp.rpsMove(st, 'guest', 'rock'); assert.equal(r.winner, 'host');
+  st = pvp.rpsMove(pvp.newState('rps'), 'host', 'scissors').state; assert.equal(pvp.rpsMove(st, 'guest', 'rock').winner, 'guest');
+  assert.equal(pvp.winPrize(500), 950);
+});
+
+test('방: 판돈 맡기기 → 오목 승리 → 95% 지급, 랭킹엔 맡긴 칩 포함', async () => {
+  NOW = Date.parse('2026-12-15T12:00:00+09:00');
+  const H = (await call('POST', '/casino/admin/entry', { nick: '호스트' }, 'good')).j.code;
+  const G = (await call('POST', '/casino/admin/entry', { nick: '게스트' }, 'good')).j.code;
+  let r = await call('POST', '/casino/room/create', { code: H, game: 'gomoku', stake: 1000 }); assert.equal(r.status, 200, JSON.stringify(r.j));
+  const id = r.j.id; assert.equal(r.j.status, 'open'); assert.equal(r.j.prize, 1900);
+  assert.equal((await call('POST', '/casino/room/create', { code: H, game: 'rps', stake: 10 })).status, 400, 'one room at a time');
+  let info = (await call('GET', '/casino/info?code=' + H)).j.me; assert.equal(info.chips, 9000); assert.equal(info.score, 0);
+  const lobby = (await call('GET', '/casino/rooms?code=' + G)).j; assert.equal(lobby.rooms.length, 1); assert.equal(lobby.rooms[0].host, '호스트'); assert.ok(!JSON.stringify(lobby).includes(H));
+  assert.equal((await call('POST', '/casino/room/join', { code: H, id })).status, 400);
+  r = await call('POST', '/casino/room/join', { code: G, id }); assert.equal(r.j.status, 'playing'); assert.equal(r.j.me, 'guest');
+  assert.equal((await call('POST', '/casino/room/move', { code: G, id, x: 0, y: 0 })).status, 400, 'host first');
+  for (let i = 0; i < 4; i++) { await call('POST', '/casino/room/move', { code: H, id, x: 7 + i, y: 7 }); await call('POST', '/casino/room/move', { code: G, id, x: 7 + i, y: 8 }); }
+  r = await call('POST', '/casino/room/move', { code: H, id, x: 11, y: 7 });
+  assert.equal(r.j.status, 'done'); assert.deepEqual(r.j.result, { winner: 'host', reason: 'win' });
+  assert.equal((await call('GET', '/casino/info?code=' + H)).j.me.chips, 9000 + 1900);
+  assert.equal((await call('GET', '/casino/info?code=' + G)).j.me.chips, 9000);
+  assert.equal((await call('POST', '/casino/room/move', { code: G, id, x: 0, y: 0 })).status, 400, 'finished');
+  const plays = env.DB.raw.prepare("SELECT code, payout FROM plays WHERE game = 'pvp-gomoku' ORDER BY code").all(); assert.equal(plays.length, 2);
+});
+
+test('방: 가위바위보 비김 → 다시, 시간 초과, 기권, 방 닫기 환불', async () => {
+  const H = (await call('POST', '/casino/admin/entry', { nick: 'A' }, 'good')).j.code;
+  const G = (await call('POST', '/casino/admin/entry', { nick: 'B' }, 'good')).j.code;
+  let id = (await call('POST', '/casino/room/create', { code: H, game: 'rps', stake: 200 })).j.id;
+  await call('POST', '/casino/room/join', { code: G, id });
+  await call('POST', '/casino/room/move', { code: H, id, choice: 'rock' });
+  let v = (await call('GET', `/casino/room?code=${G}&id=${id}`)).j; assert.equal(v.state.otherReady, true); assert.ok(!JSON.stringify(v).includes('rock'));
+  let r = await call('POST', '/casino/room/move', { code: G, id, choice: 'rock' }); assert.equal(r.j.status, 'playing'); assert.equal(r.j.state.rounds.length, 1);
+  await call('POST', '/casino/room/move', { code: G, id, choice: 'paper' });
+  NOW += 61000; // A가 시간 안에 안 냄 → B 승
+  v = (await call('GET', `/casino/room?code=${H}&id=${id}`)).j; assert.equal(v.status, 'done'); assert.deepEqual(v.result, { winner: 'guest', reason: 'timeout' });
+  assert.equal((await call('GET', '/casino/info?code=' + G)).j.me.chips, 10000 - 200 + 380);
+  // 기권
+  id = (await call('POST', '/casino/room/create', { code: H, game: 'gomoku', stake: 100 })).j.id;
+  await call('POST', '/casino/room/join', { code: G, id });
+  r = await call('POST', '/casino/room/resign', { code: H, id }); assert.deepEqual(r.j.result, { winner: 'guest', reason: 'resign' });
+  // 방 닫기 → 환불, 30분 지나면 자동 환불
+  const before = (await call('GET', '/casino/info?code=' + H)).j.me.chips;
+  id = (await call('POST', '/casino/room/create', { code: H, game: 'rps', stake: 300 })).j.id;
+  assert.equal((await call('POST', '/casino/room/cancel', { code: G, id })).status, 403);
+  await call('POST', '/casino/room/cancel', { code: H, id });
+  assert.equal((await call('GET', '/casino/info?code=' + H)).j.me.chips, before);
+  id = (await call('POST', '/casino/room/create', { code: H, game: 'rps', stake: 300 })).j.id;
+  NOW += 31 * 60000;
+  const lobby = (await call('GET', '/casino/rooms')).j; assert.equal(lobby.rooms.length, 0);
+  assert.equal((await call('GET', '/casino/info?code=' + H)).j.me.chips, before);
+  // 칩 총합 보존: 모든 칩 + 수수료 = 입장 칩
+});

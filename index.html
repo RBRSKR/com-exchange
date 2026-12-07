@@ -91,6 +91,17 @@ tr:last-child td{border-bottom:0}
 .notice{margin-top:24px;border-left:2px solid var(--accent);padding:12px 16px;background:var(--bg2)}
 .err{color:var(--red);font-size:13px;margin-top:8px;min-height:18px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;font-weight:500;z-index:50;display:none;max-width:90vw}
+.lobby-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}.lobby-row:last-child{border-bottom:0}
+.gsel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}.gsel .btn{padding:14px 8px}
+.vs{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:8px 0 12px;font-weight:600}
+.vs .p{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid var(--line);min-width:0}.vs .p.turn{border-color:var(--accent);color:var(--accent)}
+.vs .p span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stone{width:14px;height:14px;border-radius:50%;flex:none}.stone.B{background:#111;border:2px solid #555}.stone.W{background:#f2efe8}
+.goban{width:100%;max-width:460px;display:block;margin:0 auto;touch-action:manipulation;cursor:pointer;border-radius:4px}
+.rpsb{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rpsb button{font-size:40px;padding:16px 0;line-height:1}
+.rpsb button .sub{display:block;font-size:12px;margin-top:4px}.rpsb button.on{border-color:var(--accent);background:#2a2210}
+.rpsshow{display:flex;justify-content:center;align-items:center;gap:20px;font-size:56px;margin:8px 0}
+.timer{font-family:var(--mono)}.timer.low{color:var(--red)}
 .foot{margin-top:48px;padding-top:16px;border-top:1px solid var(--line);color:var(--dim);font-size:12px;line-height:1.8}
 .foot a{color:var(--muted)}
 .spin{animation:sp .12s linear infinite}@keyframes sp{0%{opacity:.35}50%{opacity:1}100%{opacity:.35}}
@@ -167,7 +178,7 @@ function buildWheel() {
   return (wheelSVG = g);
 }
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
-const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['wheel', '돌림판'], ['slots', '슬롯머신'], ['bj', '블랙잭']];
+const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['wheel', '돌림판'], ['slots', '슬롯머신'], ['bj', '블랙잭'], ['pvp', '👥 같이 하기']];
 function seasonLeft() { const s = C.info && C.info.season; if (!s) return ''; const ms = s.end - Date.now(); if (ms <= 0) return '정산 중'; const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return (d ? d + '일 ' : '') + h + '시간 ' + m + '분'; }
 function viewEntry() {
   const i = C.info;
@@ -211,6 +222,7 @@ function viewGame() {
   let h = `<div class="tabs" role="tablist">${GAMES.map(([k, n]) => `<button data-g="${k}" class="${g === k ? 'on' : ''}">${n}</button>`).join('')}</div><div class="game">`;
   if (closed) return h + `<div class="notice">지금은 시즌 정산 시간이에요. 월요일 0시에 새 시즌이 열려요.</div></div>`;
   if (g === 'bj') return h + viewBJ() + '</div>';
+  if (g === 'pvp') return h + `<div id="pvp">${pvpHTML()}</div></div>`;
   h += `<div class="stage">${stageFor(g)}</div>`;
   if (g === 'oddeven') h += `<div class="choices"><button class="btn pri" data-play="odd">홀 (1,3,5)</button><button class="btn pri" data-play="even">짝 (2,4,6)</button></div><div class="pay">맞히면 <b>1.95배</b></div>`;
   if (g === 'dice') h += `<div class="choices"><button class="btn pri" data-play="small">소 (1~3)</button><button class="btn pri" data-play="big">대 (4~6)</button>${[1, 2, 3, 4, 5, 6].map((n) => `<button class="btn" data-play="${n}">${n}</button>`).join('')}</div><div class="pay">대·소 맞히면 <b>1.95배</b> · 숫자 맞히면 <b>5.7배</b></div>`;
@@ -266,7 +278,7 @@ function viewRules() {
   ${sec('1. 입장', `디스코드에서 <b>사되</b>에게 입장료 <b class="num">${fmt(c.fee)} COM</b>을 보내면 입장 코드를 받아요. 코드를 넣으면 칩 <b class="num">${fmt(c.chips)}</b>개로 시작해요.<br>칩을 다 잃으면 다시 입장할 수 있어요 (한 시즌에 최대 ${c.maxEntries}번).`)}
   ${sec('2. 칩', '칩은 이 사이트에서만 쓰는 게임용이에요. <b>COM으로 바꿀 수 없어요.</b> 그래서 입장료보다 더 잃을 일은 없어요.')}
   ${sec('3. 시즌과 상금', `시즌은 <b>월요일 0시 ~ 일요일 밤 10시</b>예요. 마감하면 <b>순이익</b>(지금 칩 − 받은 칩) 순으로 상금을 받아요.<br>상금: ${c.prizes.length === 1 ? '<b>1등 한 명에게 ' + fmt(c.prizes[0]) + ' COM</b>' : c.prizes.map((p, k) => `${k + 1}등 ${fmt(p)} COM`).join(', ')}. 사되가 디스코드로 보내 줘요.<br>새 시즌이 되면 새 코드를 받아야 해요.`)}
-  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b></div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
+  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b><br>👥 같이 하기(오목·가위바위보): 둘이 같은 판돈을 걸고 이긴 사람이 <b>판돈 2배의 95%</b>를 가져가요. 오목은 한 수 2분, 가위바위보는 1분 안에 안 하면 져요.</div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
   ${C.info && C.info.me ? `<div style="margin-top:16px"><button class="btn" id="logout2">이 기기에서 코드 지우기 (나가기)</button></div>` : ''}
   ${sec('5. 꼭 지켜 주세요', '입장 코드는 비밀번호와 같아요. 다른 사람에게 보여 주지 마세요.<br>버그를 이용하거나 남의 코드를 쓰면 코드가 정지돼요.<br><b>재미로만 즐겨요!</b> 너무 빠져들면 잠깐 쉬어 가세요.')}`;
 }
@@ -294,7 +306,8 @@ function bind() {
   const en = $('enter'); if (en) { const go = async () => { const v = $('codeIn').value.trim(); if (!v) return; C.code = v; try { localStorage.setItem(KEY, v); } catch (e) {} C.err = ''; await load(); if (!C.info.me && !C.err) C.err = '코드를 확인해 주세요.'; }; en.onclick = go; $('codeIn').onkeydown = (e) => { if (e.key === 'Enter') go(); }; }
   [$('logout'), $('logout2')].forEach((lo) => { if (lo) lo.onclick = () => { C.code = null; C.bj = null; C.last = null; C.hist = []; try { localStorage.removeItem(KEY); } catch (e) {} load(); }; });
   document.querySelectorAll('#nav button').forEach((b) => b.onclick = () => { C.view = b.dataset.v; render(); window.scrollTo(0, 0); });
-  document.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { C.game = b.dataset.g; C.last = null; render(); });
+  document.querySelectorAll('[data-g]').forEach((b) => b.onclick = () => { C.game = b.dataset.g; C.last = null; render(); if (C.game === 'pvp') pvpTick(true); });
+  bindPvp();
   document.querySelectorAll('[data-add]').forEach((b) => b.onclick = () => { $('bet').value = Math.min(C.info.me.chips, (Number($('bet').value) || 0) + Number(b.dataset.add)); getBet(); });
   document.querySelectorAll('[data-half]').forEach((b) => b.onclick = () => { $('bet').value = Math.max(10, Math.floor(C.info.me.chips / 2)); getBet(); });
   document.querySelectorAll('[data-max]').forEach((b) => b.onclick = () => { $('bet').value = C.info.me.chips; getBet(); });
@@ -372,6 +385,105 @@ async function bj(action) {
   lockButtons(false); render(); refreshRank();
 }
 let rankT; function refreshRank() { clearTimeout(rankT); rankT = setTimeout(async () => { try { const i = await api('/info?code=' + encodeURIComponent(C.code)); C.info.board = i.board; C.info.pool = i.pool; C.info.players = i.players; C.info.me.rank = i.me.rank; C.info.me.score = i.me.score; if (!C.busy && C.view !== 'play') render(); else { const s = document.querySelector('.strip'); if (s && !C.busy) s.outerHTML = strip(); } } catch (e) {} }, 1200); }
+// ---------- 같이 하기 (오목 · 가위바위보) ----------
+C.pvp = { lobby: null, room: null, sel: 'gomoku', stake: 500, err: '', skew: 0, busy: false };
+const RPSI = { rock: '✊', paper: '✋', scissors: '✌️' }, RPSN = { rock: '바위', paper: '보', scissors: '가위' };
+const REASON = { win: '', resign: '(기권)', timeout: '(시간 초과)', draw: '', expired: '(아무도 안 들어와서 닫힘)', cancelled: '(방 닫음)' };
+function pvpHTML() {
+  const P = C.pvp;
+  if (P.room) return roomHTML(P.room);
+  const rooms = P.lobby ? P.lobby.rooms : null;
+  return `<div class="card"><div class="card-h"><h2>방 만들기</h2><span class="sub">이기면 판돈 2배에서 5%를 뺀 만큼 받아요</span></div><div class="card-b">
+    <div class="gsel"><button class="btn ${P.sel === 'gomoku' ? 'on' : ''}" data-psel="gomoku">⚫ 오목<br><span class="sub">한 수 2분</span></button><button class="btn ${P.sel === 'rps' ? 'on' : ''}" data-psel="rps">✌️ 가위바위보<br><span class="sub">1분 안에 내기</span></button></div>
+    <div class="betrow"><span class="sub">판돈</span><input id="pstake" type="number" inputmode="numeric" min="10" step="10" value="${P.stake}"><span class="sub">이기면 <b class="num" id="pprize" style="color:var(--accent)">${fmt(Math.floor(P.stake * 1.9))}</b>칩</span></div>
+    <button class="btn pri" id="pcreate" style="width:100%;padding:14px;margin-top:12px">방 만들기</button><div class="err">${esc(P.err)}</div></div></div>
+  <div class="card" style="margin-top:16px"><div class="card-h"><h2>열린 방</h2><span class="sub">몇 초마다 새로고침돼요</span></div>
+    ${rooms === null ? '<div class="card-b sub">불러오는 중…</div>' : rooms.length ? rooms.map((r) => `<div class="lobby-row"><div style="flex:1;min-width:0"><b>${r.game === 'gomoku' ? '⚫' : '✌️'} ${esc(r.gameName)}</b> · ${esc(r.host)}${r.guest ? ' vs ' + esc(r.guest) : ''}<div class="sub">판돈 <span class="num">${fmt(r.stake)}</span>칩 · 이기면 <span class="num">${fmt(r.prize)}</span>칩</div></div>
+      ${r.status === 'open' ? `<button class="btn pri sm" data-pjoin="${esc(r.id)}" data-stake="${r.stake}" style="padding:8px 14px">참가</button>` : '<span class="sub">게임 중</span>'}</div>`).join('') : '<div class="card-b sub">열린 방이 없어요. 먼저 만들어 보세요!</div>'}
+  </div><div class="pay" style="margin-top:12px">시간 안에 안 두면(안 내면) 져요 · 30분 동안 아무도 안 들어오면 방이 닫히고 판돈을 돌려받아요</div>`;
+}
+function leftSec(room) { return Math.max(0, Math.ceil((room.deadline - (Date.now() + C.pvp.skew)) / 1000)); }
+function roomHTML(r) {
+  const done = r.status === 'done', me = r.me, other = me === 'host' ? 'guest' : 'host';
+  let head = `<div class="row" style="justify-content:space-between"><b>${r.game === 'gomoku' ? '⚫ 오목' : '✌️ 가위바위보'} · 판돈 <span class="num">${fmt(r.stake)}</span></b>${done ? '' : `<span class="sub">남은 시간 <b class="timer" id="ptimer">${leftSec(r)}초</b></span>`}</div>`;
+  if (r.status === 'open') return head + `<div class="notice" style="margin-top:16px">상대를 기다리는 중… 친구에게 "${esc(r.gameName)} 방 열었어!"라고 알려 주세요.<div class="sub" style="margin-top:6px">30분 동안 아무도 안 들어오면 방이 닫히고 칩을 돌려받아요.</div></div>
+    <button class="btn" id="pcancel" style="margin-top:12px">방 닫기 (칩 돌려받기)</button>`;
+  let res = '';
+  if (done) {
+    const w = r.result.winner, R = REASON[r.result.reason] || '';
+    res = `<div class="result ${w === me ? 'win' : 'lose'}" style="text-align:center">${w === null ? '무승부 · 판돈을 돌려받았어요' : w === me ? `이겼어요! +${fmt(r.prize - r.stake)}칩 ${R}` : `졌어요 −${fmt(r.stake)}칩 ${R}`}</div>
+      <button class="btn pri" id="pleave" style="width:100%;padding:14px;margin-top:12px">로비로 돌아가기</button>`;
+  }
+  if (r.game === 'gomoku') {
+    const st = r.state, turnSide = st.turn;
+    const pl = (side, c) => `<div class="p ${!done && turnSide === side ? 'turn' : ''}"><i class="stone ${c}"></i><span>${esc(r[side])}${side === me ? ' (나)' : ''}</span></div>`;
+    head += `<div class="vs">${pl('host', 'B')}<span class="sub">vs</span>${pl('guest', 'W')}</div>`;
+    const msg = done ? '' : turnSide === me ? '<div class="sub" style="text-align:center;margin-bottom:8px;color:var(--accent)">내 차례예요! 놓을 곳을 눌러요</div>' : '<div class="sub" style="text-align:center;margin-bottom:8px">상대 차례예요…</div>';
+    return head + msg + gobanSVG(st) + res + (done ? '' : `<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn sm" id="presign">기권</button></div>`);
+  }
+  const st = r.state, rounds = st.rounds || [];
+  head += `<div class="vs"><div class="p"><span>${esc(r[me])} (나)</span></div><span class="sub">vs</span><div class="p"><span>${esc(r[other])}</span></div></div>`;
+  let body = '';
+  if (done) { const last = rounds[rounds.length - 1] || []; const mine = me === 'host' ? last[0] : last[1], theirs = me === 'host' ? last[1] : last[0];
+    body = `<div class="rpsshow"><span title="나">${RPSI[mine] || '❔'}</span><span class="sub" style="font-size:16px">vs</span><span>${RPSI[theirs] || '❔'}</span></div>`; }
+  else body = `${rounds.length ? `<div class="sub" style="text-align:center;margin-bottom:8px">비겼어요 ${rounds.length}번 · 다시 내요!</div>` : ''}
+    <div class="rpsb">${['scissors', 'rock', 'paper'].map((c) => `<button class="btn ${st.mine === c ? 'on' : ''}" data-rps="${c}" ${st.mine ? 'disabled' : ''}>${RPSI[c]}<span class="sub">${RPSN[c]}</span></button>`).join('')}</div>
+    <div class="sub" style="text-align:center;margin-top:10px">${st.mine ? '냈어요! ' : ''}${st.otherReady ? '상대는 냈어요' : '상대가 고르는 중…'}</div>`;
+  return head + body + res;
+}
+function gobanSVG(st) {
+  const N = 15, S = 20, O = 10, W = O * 2 + S * (N - 1);
+  let g = `<rect width="${W}" height="${W}" fill="#d8a95b"/>`;
+  for (let i = 0; i < N; i++) g += `<line x1="${O}" y1="${O + i * S}" x2="${O + (N - 1) * S}" y2="${O + i * S}" stroke="#5a3d12" stroke-width=".8"/><line x1="${O + i * S}" y1="${O}" x2="${O + i * S}" y2="${O + (N - 1) * S}" stroke="#5a3d12" stroke-width=".8"/>`;
+  for (const [x, y] of [[3, 3], [11, 3], [7, 7], [3, 11], [11, 11]]) g += `<circle cx="${O + x * S}" cy="${O + y * S}" r="2.2" fill="#5a3d12"/>`;
+  const win = new Set((st.line || []).map(([x, y]) => y * N + x));
+  for (let k = 0; k < N * N; k++) { const c = st.board[k]; if (c === '.') continue; const x = k % N, y = Math.floor(k / N);
+    g += `<circle cx="${O + x * S}" cy="${O + y * S}" r="8.6" fill="${c === 'B' ? '#151515' : '#f7f5ef'}" stroke="${win.has(k) ? '#f0b23e' : c === 'B' ? '#000' : '#9a958a'}" stroke-width="${win.has(k) ? 2.4 : .8}"/>`; }
+  if (st.last) { const [x, y] = st.last; g += `<circle cx="${O + x * S}" cy="${O + y * S}" r="3" fill="#ff5a5f"/>`; }
+  return `<svg class="goban" id="goban" viewBox="0 0 ${W} ${W}">${g}</svg>`;
+}
+function renderPvp() { const el = $('pvp'); if (!el) return; const st = $('pstake') ? $('pstake').value : null; el.innerHTML = pvpHTML(); if (st !== null && $('pstake')) $('pstake').value = st; bindPvp(); }
+async function refreshMe() { try { const i = await api('/info?code=' + encodeURIComponent(C.code)); Object.assign(C.info, { board: i.board, pool: i.pool, players: i.players }); C.info.me = i.me; $('topChips').firstChild.textContent = fmt(i.me.chips) + ' 칩 '; const s = document.querySelector('.strip'); if (s) s.outerHTML = strip(); } catch (e) {} }
+async function pvpAct(path, body) {
+  const P = C.pvp; if (P.busy) return; P.busy = true;
+  try { const r = await api(path, Object.assign({ code: C.code }, body)); P.skew = r.now - Date.now(); P.room = r; P.err = ''; renderPvp(); refreshMe(); }
+  catch (e) { if (e.status === 409) { await pvpTick(true); toast(e.message); } else { P.err = e.message; toast(e.message); renderPvp(); } }
+  P.busy = false;
+}
+function bindPvp() {
+  const P = C.pvp;
+  document.querySelectorAll('[data-psel]').forEach((b) => b.onclick = () => { P.sel = b.dataset.psel; renderPvp(); });
+  const ps = $('pstake'); if (ps) ps.oninput = () => { P.stake = Math.floor(Number(ps.value)) || 0; $('pprize').textContent = fmt(Math.floor(P.stake * 1.9)); };
+  const pc = $('pcreate'); if (pc) pc.onclick = () => { const v = Math.floor(Number($('pstake').value)); if (!(v >= 10)) return toast('판돈은 최소 10칩이에요.'); if (v > C.info.me.chips) return toast('칩이 부족해요.'); pvpAct('/room/create', { game: P.sel, stake: v }); };
+  document.querySelectorAll('[data-pjoin]').forEach((b) => b.onclick = () => { const st = Number(b.dataset.stake); if (st > C.info.me.chips) return toast('칩이 부족해요.'); if (confirm(fmt(st) + '칩을 걸고 참가할까요?')) pvpAct('/room/join', { id: b.dataset.pjoin }); });
+  const cc = $('pcancel'); if (cc) cc.onclick = () => pvpAct('/room/cancel', { id: P.room.id });
+  const rs = $('presign'); if (rs) rs.onclick = () => { if (confirm('기권하면 판돈을 잃어요. 기권할까요?')) pvpAct('/room/resign', { id: P.room.id }); };
+  const lv = $('pleave'); if (lv) lv.onclick = () => { P.room = null; P.lobby = null; renderPvp(); pvpTick(true); };
+  document.querySelectorAll('[data-rps]').forEach((b) => b.onclick = () => pvpAct('/room/move', { id: P.room.id, choice: b.dataset.rps }));
+  const gb = $('goban'); if (gb) gb.onclick = (e) => {
+    const r = P.room; if (!r || r.status !== 'playing' || r.state.turn !== r.me) return;
+    const box = gb.getBoundingClientRect(), u = 300 / box.width, x = Math.round(((e.clientX - box.left) * u - 10) / 20), y = Math.round(((e.clientY - box.top) * u - 10) / 20);
+    if (x < 0 || x > 14 || y < 0 || y > 14 || r.state.board[y * 15 + x] !== '.') return;
+    pvpAct('/room/move', { id: r.id, x, y });
+  };
+}
+let pvpLast = '';
+async function pvpTick(force) {
+  const P = C.pvp;
+  if (!C.code || !C.info || !C.info.me || C.view !== 'play' || C.game !== 'pvp' || P.busy || document.hidden) return;
+  try {
+    if (P.room && P.room.status !== 'done') {
+      const r = await api('/room?code=' + encodeURIComponent(C.code) + '&id=' + P.room.id); P.skew = r.now - Date.now();
+      const key = r.status + r.ver; if (force || key !== pvpLast || !P.room) { const wasDone = P.room.status === 'done'; P.room = r; pvpLast = key; renderPvp(); if (r.status === 'done' && !wasDone) refreshMe(); }
+    } else if (!P.room) {
+      const l = await api('/rooms?code=' + encodeURIComponent(C.code));
+      if (l.mine) { P.room = await api('/room?code=' + encodeURIComponent(C.code) + '&id=' + l.mine); pvpLast = P.room.status + P.room.ver; renderPvp(); return; }
+      const key = JSON.stringify(l.rooms); if (force || key !== pvpLast) { P.lobby = l; pvpLast = key; renderPvp(); }
+    }
+  } catch (e) { if (force) { P.err = e.message; renderPvp(); } }
+}
+setInterval(() => pvpTick(false), 2000);
+setInterval(() => { const t = $('ptimer'); if (t && C.pvp.room) { const s = leftSec(C.pvp.room); t.textContent = s + '초'; t.classList.toggle('low', s <= 15); } }, 1000);
 setInterval(() => { const l = $('left'); if (l) l.textContent = seasonLeft(); }, 30000);
 load();
 </script>
