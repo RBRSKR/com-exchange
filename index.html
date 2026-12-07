@@ -59,7 +59,7 @@ input:focus{outline:1px solid var(--accent);border-color:var(--accent)}
 .wheelwrap .ptr{position:absolute;left:50%;top:-6px;transform:translateX(-50%);width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-top:20px solid var(--accent);filter:drop-shadow(0 2px 2px #000)}
 .wheelwrap .hub{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}
 .wheelwrap .hub b{width:84px;height:84px;border-radius:50%;background:#1d1a14;border:2px solid #5a4a20;display:grid;place-items:center;font:600 30px var(--mono)}
-.hub b.red{color:#ff6b6f}.hub b.green{color:var(--ok)}
+.hub b.spinhub{width:70px;height:70px;font:700 24px 'IBM Plex Sans KR',sans-serif;background:#0b0c0e;border:3px solid #f0b23e}.hub b.red{color:#ff6b6f}.hub b.green{color:var(--ok)}
 .rtable{display:grid;grid-template-columns:30px repeat(12,1fr);gap:2px;margin-bottom:6px;font:600 12px var(--mono)}
 .rtable button,.rout button{border:1px solid #2c4a37;background:#123d27;color:#fff;padding:0;height:34px;border-radius:2px;cursor:pointer}
 .rtable .rd{background:#7a1f24;border-color:#93353a}.rtable .bk{background:#16171a;border-color:#33373f}
@@ -135,6 +135,22 @@ const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32,
 const colorOf = (n) => n === 0 ? 'green' : REDS.has(n) ? 'red' : 'black';
 const PIPS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const dieHTML = (n, id) => `<div class="die${n === 1 ? ' one' : ''}"${id ? ` id="${id}"` : ''}>${[...Array(9)].map((_, i) => `<i class="${(PIPS[n] || []).includes(i) ? 'on' : ''}"></i>`).join('')}</div>`;
+const SPIN = [7, 0, 2, 0, 1, 0, 0, 3, 0, 1, 0, 2, 0, 0, 1, 0, 3, 0, 0, 2, 0, 1, 0, 0];
+const SPINCOL = { 0: '#2b2e35', 1: '#2f6fd6', 2: '#2a9d5c', 3: '#8a4bd1', 7: '#e0a019' };
+const spinLabel = (m) => m === 0 ? '꽝' : '×' + m;
+let spinSVG = '';
+function buildSpin() {
+  if (spinSVG) return spinSVG;
+  const a = 360 / 24, R = 128, cx = 130, P = (rad, deg) => { const t = (deg - 90) * Math.PI / 180; return [cx + rad * Math.cos(t), cx + rad * Math.sin(t)].map((v) => v.toFixed(2)); };
+  let g = `<circle cx="130" cy="130" r="129.5" fill="#f0b23e"/>`;
+  SPIN.forEach((m, i) => {
+    const s = i * a - a / 2, e = s + a, [x1, y1] = P(R - 4, s), [x2, y2] = P(R - 4, e), [tx, ty] = P(92, i * a);
+    g += `<path d="M130,130 L${x1},${y1} A${R - 4},${R - 4} 0 0 1 ${x2},${y2} Z" fill="${SPINCOL[m]}" stroke="#0b0c0e" stroke-width="1.5"/>`;
+    g += `<text x="${tx}" y="${ty}" fill="${m === 0 ? '#9a978f' : '#fff'}" font-size="${m === 7 ? 17 : 14}" font-weight="700" font-family="IBM Plex Sans KR,sans-serif" text-anchor="middle" dominant-baseline="central" transform="rotate(${(i * a).toFixed(2)} ${tx} ${ty})">${spinLabel(m)}</text>`;
+  });
+  for (let i = 0; i < 24; i++) { const [x, y] = P(R - 1.5, i * 15 + 7.5); g += `<circle cx="${x}" cy="${y}" r="2.2" fill="#fff6d8"/>`; }
+  return (spinSVG = g);
+}
 let wheelSVG = '';
 function buildWheel() {
   if (wheelSVG) return wheelSVG;
@@ -151,7 +167,7 @@ function buildWheel() {
   return (wheelSVG = g);
 }
 const SUIT = { S: '♠', H: '♥', D: '♦', C: '♣' };
-const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['roulette', '룰렛'], ['slots', '슬롯머신'], ['bj', '블랙잭']];
+const GAMES = [['oddeven', '홀짝'], ['dice', '주사위'], ['wheel', '돌림판'], ['slots', '슬롯머신'], ['bj', '블랙잭']];
 function seasonLeft() { const s = C.info && C.info.season; if (!s) return ''; const ms = s.end - Date.now(); if (ms <= 0) return '정산 중'; const d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60; return (d ? d + '일 ' : '') + h + '시간 ' + m + '분'; }
 function viewEntry() {
   const i = C.info;
@@ -184,6 +200,7 @@ const histHTML = () => C.hist.length ? `<div class="hist">${C.hist.slice(-12).re
 function stageFor(g) {
   const d = C.last && C.last.game === g ? C.last.detail : null;
   if (g === 'oddeven' || g === 'dice') return dieHTML(d ? d.die : 6, 'die');
+  if (g === 'wheel') return `<div class="wheelwrap"><div class="ptr"></div><svg class="w" id="wheel" viewBox="0 0 260 260" style="transform:rotate(${C.spinRot || 0}deg)">${buildSpin()}</svg><div class="hub"><b id="hubn" class="spinhub" style="${d ? 'color:' + (d.mult ? SPINCOL[d.mult] : 'var(--muted)') : ''}">${d ? spinLabel(d.mult) : '★'}</b></div></div>`;
   if (g === 'roulette') return `<div class="wheelwrap"><div class="ptr"></div><svg class="w" id="wheel" viewBox="0 0 260 260" style="transform:rotate(${C.wheelRot || 0}deg)">${buildWheel()}</svg><div class="hub"><b id="hubn" class="${d ? d.color : ''}">${d ? d.number : ''}</b></div></div>`;
   if (g === 'slots') { const rs = d ? d.reels : ['7', '7', '7'], hit = d && d.reels.every((x) => x === d.reels[0]);
     return `<div class="slotbox">${rs.map((s, i) => `<div class="reel${hit ? ' hit' : ''}" id="reel${i}"><span>${SYM[s]}</span></div>`).join('')}</div>`; }
@@ -197,6 +214,8 @@ function viewGame() {
   h += `<div class="stage">${stageFor(g)}</div>`;
   if (g === 'oddeven') h += `<div class="choices"><button class="btn pri" data-play="odd">홀 (1,3,5)</button><button class="btn pri" data-play="even">짝 (2,4,6)</button></div><div class="pay">맞히면 <b>1.95배</b></div>`;
   if (g === 'dice') h += `<div class="choices"><button class="btn pri" data-play="small">소 (1~3)</button><button class="btn pri" data-play="big">대 (4~6)</button>${[1, 2, 3, 4, 5, 6].map((n) => `<button class="btn" data-play="${n}">${n}</button>`).join('')}</div><div class="pay">대·소 맞히면 <b>1.95배</b> · 숫자 맞히면 <b>5.7배</b></div>`;
+  if (g === 'wheel') h += `<button class="btn pri" data-play="wheel" style="width:100%;padding:14px">돌림판 돌리기</button>
+      <div class="pay" style="margin-top:12px">멈춘 칸의 배수만큼 받아요: <b>×7</b> 1칸 · <b>×3</b> 2칸 · <b>×2</b> 3칸 · <b>×1</b>(본전) 4칸 · <b>꽝</b> 14칸</div>`;
   if (g === 'roulette') {
     const sel = (k) => C.rchoice === k ? ' sel' : '';
     let grid = `<button class="z${sel('n0')}" data-rc="n0">0</button>`;
@@ -247,7 +266,7 @@ function viewRules() {
   ${sec('1. 입장', `디스코드에서 <b>사되</b>에게 입장료 <b class="num">${fmt(c.fee)} COM</b>을 보내면 입장 코드를 받아요. 코드를 넣으면 칩 <b class="num">${fmt(c.chips)}</b>개로 시작해요.<br>칩을 다 잃으면 다시 입장할 수 있어요 (한 시즌에 최대 ${c.maxEntries}번).`)}
   ${sec('2. 칩', '칩은 이 사이트에서만 쓰는 게임용이에요. <b>COM으로 바꿀 수 없어요.</b> 그래서 입장료보다 더 잃을 일은 없어요.')}
   ${sec('3. 시즌과 상금', `시즌은 <b>월요일 0시 ~ 일요일 밤 10시</b>예요. 마감하면 <b>순이익</b>(지금 칩 − 받은 칩) 순으로 상금을 받아요.<br>상금은 그 주 입장료를 모은 것: ${c.split.map((p, k) => `${k + 1}등 ${p}%`).join(', ')}. 사되가 디스코드로 보내 줘요.<br>새 시즌이 되면 새 코드를 받아야 해요.`)}
-  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>룰렛(0~36): 색·홀짝·절반 <b>2배</b>, 12칸 <b>3배</b>, 숫자 <b>36배</b><br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b></div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
+  ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b></div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
   ${C.info && C.info.me ? `<div style="margin-top:16px"><button class="btn" id="logout2">이 기기에서 코드 지우기 (나가기)</button></div>` : ''}
   ${sec('5. 꼭 지켜 주세요', '입장 코드는 비밀번호와 같아요. 다른 사람에게 보여 주지 마세요.<br>버그를 이용하거나 남의 코드를 쓰면 코드가 정지돼요.<br><b>재미로만 즐겨요!</b> 너무 빠져들면 잠깐 쉬어 가세요.')}`;
 }
@@ -293,6 +312,14 @@ async function animate(game, req) {
     if (r) $('die').outerHTML = dieHTML(r.detail.die, 'die');
     return req;
   }
+  if (game === 'wheel') {
+    const hub = $('hubn'); hub.textContent = '…'; hub.style.color = '';
+    const r = await req, w = $('wheel'), a = 360 / 24, i = r.detail.index;
+    const jitter = (Math.random() - 0.5) * a * 0.7, cur = C.spinRot || 0, want = ((-i * a + jitter) % 360 + 360) % 360;
+    C.spinRot = cur + 360 * 6 + ((want - (cur % 360)) + 360) % 360;
+    w.style.transform = 'rotate(' + C.spinRot + 'deg)';
+    await sleep(4100); return r;
+  }
   if (game === 'roulette') {
     const hub = $('hubn'); hub.textContent = ''; hub.className = '';
     const r = await req, w = $('wheel'), a = 360 / 37, i = WHEEL.indexOf(r.detail.number);
@@ -321,7 +348,7 @@ async function play(choice) {
   if (!(bet >= 10)) return toast('최소 10칩부터 걸 수 있어요.');
   if (bet > C.info.me.chips) return toast('칩이 부족해요.');
   if (game === 'roulette') choice = C.rchoice;
-  if (game === 'slots') choice = '';
+  if (game === 'slots' || game === 'wheel') choice = '';
   lockButtons(true);
   try {
     const r = await animate(game, api('/play', { code: C.code, game, bet, choice }));

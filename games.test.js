@@ -94,3 +94,11 @@ test('난수가 치우치지 않는다', () => {
   for (let i = 0; i < N; i++) cnt[G.cryptoRng.int(n)]++;
   cnt.forEach((c) => assert.ok(Math.abs(c - N / n) < N / n * 0.03, String(cnt)));
 });
+
+test('돌림판: 칸 구성과 환급률', () => {
+  const games = require('./lib/games.js'); const W = games.WHEEL; assert.equal(W.length, 24);
+  const cnt = (m) => W.filter((x) => x === m).length;
+  assert.deepEqual([cnt(0), cnt(1), cnt(2), cnt(3), cnt(7)], [14, 4, 3, 2, 1]);
+  assert.ok(Math.abs(W.reduce((a, b) => a + b, 0) / 24 - 0.9583) < 0.001);
+  for (let i = 0; i < 24; i++) { const r = games.SIMPLE.wheel({ int: () => i }); assert.equal(r.mult, W[i]); assert.equal(r.detail.index, i); }
+});
