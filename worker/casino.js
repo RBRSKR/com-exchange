@@ -9,8 +9,9 @@ export const MIN_BET = 10;
 
 export function config(env) {
   const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
-  const split = String(env.PRIZE_SPLIT || '50,30,20').split(',').map(Number).filter((x) => x >= 0);
-  return { fee: num(env.ENTRY_FEE, 1000), chips: num(env.ENTRY_CHIPS, 10000), maxEntries: num(env.MAX_ENTRIES, 3), split, minBet: MIN_BET };
+  // 상금: 등수별 고정 COM (예: "100000" = 1등만 10만 COM)
+  const prizes = String(env.PRIZES || '100000').split(',').map(Number).filter((x) => x > 0);
+  return { fee: num(env.ENTRY_FEE, 1000), chips: num(env.ENTRY_CHIPS, 10000), maxEntries: num(env.MAX_ENTRIES, 3), prizes, minBet: MIN_BET };
 }
 
 // 시즌: 월요일 00:00 ~ 일요일 22:00 (KST). 일요일 22:00~자정은 정산 시간(게임 불가), 그때 만든 코드는 다음 시즌.
@@ -151,7 +152,7 @@ export async function handleCasino(request, env, url, rng) {
       const season = url.searchParams.get('season') || s.id;
       const b = await leaderboard(db, cfg, season);
       const { results } = await db.prepare('SELECT code, nick, chips, entries, status, created_at FROM players WHERE season = ? ORDER BY created_at').bind(season).all();
-      const prizes = cfg.split.map((pc, i) => ({ place: i + 1, pct: pc, com: Math.floor(b.pool * pc / 100), winner: b.rows[i] || null }));
+      const prizes = cfg.prizes.map((com, i) => ({ place: i + 1, com, winner: b.rows[i] || null }));
       return { season: s, viewing: season, config: cfg, pool: b.pool, ranking: b.rows, players: results, prizes };
     }
     if (path === '/admin/entry' && request.method === 'POST') {

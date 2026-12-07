@@ -10,7 +10,7 @@ ADMIN_REPO = "RBRSKR/com-exchange"
 ENTRY_FEE = "1000"
 ENTRY_CHIPS = "10000"
 MAX_ENTRIES = "3"
-PRIZE_SPLIT = "50,30,20"
+PRIZES = "100000"
 
 # MARKET_SEED는 Cloudflare 대시보드 → Worker → Settings → Variables and Secrets 에 "Secret"으로 넣는다 (여기 적지 말 것)
 

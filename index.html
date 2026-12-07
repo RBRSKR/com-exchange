@@ -251,21 +251,21 @@ function viewBJ() {
   return h;
 }
 function boardCard(limit) {
-  const i = C.info, s = i.season, split = i.config.split;
+  const i = C.info, s = i.season, prizes = i.config.prizes || [];
   return `<section class="card" style="margin-top:24px"><div class="card-h"><div><h2>이번 시즌 랭킹</h2><div class="sub">순이익(지금 칩 − 받은 칩) 순 · 마감까지 ${esc(seasonLeft())}</div></div>
-    <div class="r"><div class="sub">상금 (입장료 합계)</div><div class="num" style="font-size:18px;color:var(--accent)">${fmt(i.pool)} COM</div></div></div>
-    <div class="card-b sub" style="border-bottom:1px solid var(--line)">${split.map((p, k) => `${k + 1}등 <b class="num" style="color:var(--text)">${fmt(Math.floor(i.pool * p / 100))} COM</b>`).join(' · ')} · 참가 ${i.players}명</div>
+    <div class="r"><div class="sub">${prizes.length === 1 ? '1등 상금' : '상금'}</div><div class="num" style="font-size:18px;color:var(--accent)">${prizes.length === 1 ? fmt(prizes[0]) + ' COM' : prizes.map((p, k) => (k + 1) + '등 ' + fmt(p)).join(' · ')}</div></div></div>
+    <div class="card-b sub" style="border-bottom:1px solid var(--line)">${prizes.length === 1 ? '1등 한 명만 받아요' : prizes.map((p, k) => `${k + 1}등 ${fmt(p)} COM`).join(' · ')} · 참가 ${i.players}명</div>
     <table><thead><tr><th>순위</th><th>닉네임</th><th class="r">칩</th><th class="r">순이익</th></tr></thead><tbody>
     ${i.board.length ? i.board.slice(0, limit || 20).map((r, k) => `<tr class="${C.info.me && C.info.me.nick === r.nick && C.info.me.rank === k + 1 ? 'me' : ''}"><td class="num">${k + 1}</td><td>${esc(r.nick)}</td><td class="r num">${fmt(r.chips)}</td><td class="r num ${r.score >= 0 ? 'pos' : 'neg'}">${sgn(r.score)}</td></tr>`).join('') : '<tr><td colspan="4" class="sub">아직 참가자가 없어요. 첫 번째가 되어 보세요!</td></tr>'}
     </tbody></table></section>`;
 }
 function viewRules() {
-  const c = C.info ? C.info.config : { fee: 1000, chips: 10000, maxEntries: 3, split: [50, 30, 20] };
+  const c = C.info ? C.info.config : { fee: 1000, chips: 10000, maxEntries: 3, prizes: [100000] };
   const sec = (t, b) => `<section class="card" style="margin-top:16px"><div class="card-h"><h2>${t}</h2></div><div class="card-b" style="line-height:1.8">${b}</div></section>`;
   return `<h1>규칙</h1><div class="sub">처음 오셨나요? 이것만 읽으면 돼요</div>
   ${sec('1. 입장', `디스코드에서 <b>사되</b>에게 입장료 <b class="num">${fmt(c.fee)} COM</b>을 보내면 입장 코드를 받아요. 코드를 넣으면 칩 <b class="num">${fmt(c.chips)}</b>개로 시작해요.<br>칩을 다 잃으면 다시 입장할 수 있어요 (한 시즌에 최대 ${c.maxEntries}번).`)}
   ${sec('2. 칩', '칩은 이 사이트에서만 쓰는 게임용이에요. <b>COM으로 바꿀 수 없어요.</b> 그래서 입장료보다 더 잃을 일은 없어요.')}
-  ${sec('3. 시즌과 상금', `시즌은 <b>월요일 0시 ~ 일요일 밤 10시</b>예요. 마감하면 <b>순이익</b>(지금 칩 − 받은 칩) 순으로 상금을 받아요.<br>상금은 그 주 입장료를 모은 것: ${c.split.map((p, k) => `${k + 1}등 ${p}%`).join(', ')}. 사되가 디스코드로 보내 줘요.<br>새 시즌이 되면 새 코드를 받아야 해요.`)}
+  ${sec('3. 시즌과 상금', `시즌은 <b>월요일 0시 ~ 일요일 밤 10시</b>예요. 마감하면 <b>순이익</b>(지금 칩 − 받은 칩) 순으로 상금을 받아요.<br>상금: ${c.prizes.length === 1 ? '<b>1등 한 명에게 ' + fmt(c.prizes[0]) + ' COM</b>' : c.prizes.map((p, k) => `${k + 1}등 ${fmt(p)} COM`).join(', ')}. 사되가 디스코드로 보내 줘요.<br>새 시즌이 되면 새 코드를 받아야 해요.`)}
   ${sec('4. 게임과 배당', `<div class="pay">홀짝: 맞히면 <b>1.95배</b><br>주사위: 대·소 <b>1.95배</b>, 숫자 <b>5.7배</b><br>돌림판: 멈춘 칸의 배수 (<b>×7</b>, <b>×3</b>, <b>×2</b>, <b>×1</b>, 꽝)<br>슬롯머신: 7 세 개 <b>300배</b> … ♥ 두 개 <b>2배</b><br>블랙잭: 이기면 <b>2배</b>, 블랙잭 <b>2.5배</b></div><div class="sub" style="margin-top:8px">모든 결과는 서버에서 정해져요. 사되도 결과를 정할 수 없어요. 오래 하면 칩은 조금씩 줄어들게 되어 있어요(게임마다 2~6%).</div>`)}
   ${C.info && C.info.me ? `<div style="margin-top:16px"><button class="btn" id="logout2">이 기기에서 코드 지우기 (나가기)</button></div>` : ''}
   ${sec('5. 꼭 지켜 주세요', '입장 코드는 비밀번호와 같아요. 다른 사람에게 보여 주지 마세요.<br>버그를 이용하거나 남의 코드를 쓰면 코드가 정지돼요.<br><b>재미로만 즐겨요!</b> 너무 빠져들면 잠깐 쉬어 가세요.')}`;

@@ -29,7 +29,7 @@ globalThis.fetch = async (u, o) => {
 };
 const worker = (await import('./worker/index.js')).default;
 const { seasonInfo } = await import('./worker/casino.js');
-const env = { DB: d1(), ADMIN_REPO: 'RBRSKR/com-exchange', ENTRY_FEE: '1000', ENTRY_CHIPS: '10000', MAX_ENTRIES: '3', PRIZE_SPLIT: '50,30,20' };
+const env = { DB: d1(), ADMIN_REPO: 'RBRSKR/com-exchange', ENTRY_FEE: '1000', ENTRY_CHIPS: '10000', MAX_ENTRIES: '3', PRIZES: '100000' };
 const ctx = { waitUntil() {} };
 async function call(method, path, bodyObj, token) {
   const h = { 'Content-Type': 'application/json' }; if (token) h.Authorization = 'Bearer ' + token;
@@ -115,7 +115,7 @@ test('재입장(최대 3번)과 랭킹은 순이익 기준', async () => {
   const info = (await call('GET', '/casino/info?code=' + A)).j;
   assert.equal(info.me.entries, 3); assert.equal(info.me.score, info.me.chips - 30000); assert.equal(info.pool, 4000);
   const adm = (await call('GET', '/casino/admin/players', null, 'good')).j;
-  assert.equal(adm.players.length, 2); assert.equal(adm.prizes[0].com, 2000); assert.equal(adm.prizes[1].com, 1200);
+  assert.equal(adm.players.length, 2); assert.equal(adm.prizes.length, 1); assert.equal(adm.prizes[0].com, 100000); assert.equal(adm.prizes[0].winner.score, adm.ranking[0].score);
   assert.ok(adm.ranking[0].score >= adm.ranking[1].score);
 });
 
