@@ -186,7 +186,10 @@ textarea{resize:vertical;min-height:72px}
 <div class="modal" id="modal"><div class="box"><h3 id="mT"></h3><p id="mB"></p><label class="field" id="mInW" style="display:none;margin:-8px 0 20px"><span id="mInL"></span><input id="mIn" maxlength="32" autocomplete="nickname"></label><div class="row-f" style="justify-content:flex-end"><button class="btn" id="mNo">취소</button><button class="btn pri" id="mOk">확인</button></div></div></div>
 
 <script>
-window.COM_STATIC=true;window.ComEngine={MAX_VOL:20};
+window.COM_STATIC=true;
+// 운영 종료: 화면 시계를 시장이 멈춘 순간(2026-11-23 22:03 KST)에 고정한다.
+(function(){ const FROZEN=Date.parse('2026-11-23T22:03:00+09:00'); Date.now=()=>FROZEN; })();
+window.ComEngine={MAX_VOL:20};
 </script>
 <script>
 'use strict';
@@ -739,7 +742,7 @@ async function loadStatic(){
 }
 async function init(){
   S.route=parseRoute(); render();
-  if (window.COM_STATIC){ loadStatic(); setInterval(loadStatic, 60000); return; }
+  if (window.COM_STATIC){ loadStatic(); return; }
   const stallT = setTimeout(()=>{ if(S.genesis===undefined){ S.stale=true; render(); } }, 10000);
   let db=null, user=null;
   try { [db,user] = await Promise.all([window.claude?claude.use('db'):null, window.claude?claude.use('user'):null]); } catch(e){}
@@ -759,7 +762,7 @@ async function init(){
 }
 // clock + slot rollover (no writes: every viewer derives the same new prices locally)
 setInterval(()=>{
-  $('kst').textContent = tKST(Date.now(),{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})+' KST';
+  $('kst').textContent = '운영 종료';
   if (window.COM_STATIC){ if (S.sim && Date.now() >= S.sim.nextUpdate+3000 && Date.now()-lastLoad > 10000) loadStatic(); if (S.sim && $('cd') && !S.sim.halted) $('cd').textContent = S.sim.nextUpdate>Date.now()?fmtLeft(S.sim.nextUpdate-Date.now()):'반영 중'; }
   else if (S.sim && Date.now() >= S.sim.nextUpdate){ recompute(); if(!(S.route.name==='admin' && document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))) render(); else renderTape(); toast('새 시세가 반영되었습니다.'); }
   else if (S.sim && $('cd') && !S.sim.halted){ $('cd').textContent = fmtLeft(S.sim.nextUpdate-Date.now()); const f=$('slotfill'); if(f) f.style.width=((Date.now()-S.sim.slotStart)/(S.sim.nextUpdate-S.sim.slotStart)*100).toFixed(2)+'%'; }
