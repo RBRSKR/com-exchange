@@ -44,12 +44,14 @@ async function ensureSchema(db) {
     ...roomSchema(db),
     db.prepare('CREATE TABLE IF NOT EXISTS sessions (code TEXT NOT NULL, game TEXT NOT NULL, state TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (code, game))'),
   ]);
+  // 충전한 칩(bought): 예전 표에는 없던 칸이라 없으면 추가
+  try { await db.prepare('ALTER TABLE players ADD COLUMN bought INTEGER NOT NULL DEFAULT 0').run(); } catch (e) { /* 이미 있음 */ }
   schemaReady = true;
 }
 
 function newCode(rng) { let s = ''; for (let i = 0; i < 8; i++) s += CODE_ABC[rng.int(CODE_ABC.length)]; return s.slice(0, 4) + '-' + s.slice(4); }
 const normCode = (c) => String(c || '').toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^(.{4})(.{4})$/, '$1-$2');
-const score = (p, cfg, held) => (held || 0) + p.chips + (p.bj ? (JSON.parse(p.bj).done ? 0 : JSON.parse(p.bj).bet) : 0) - p.entries * cfg.chips;
+const score = (p, cfg, held) => (held || 0) + p.chips + (p.bj ? (JSON.parse(p.bj).done ? 0 : JSON.parse(p.bj).bet) : 0) - p.entries * cfg.chips - (p.bought || 0);
 
 async function getPlayer(db, code) {
   const p = await db.prepare('SELECT * FROM players WHERE code = ?').bind(normCode(code)).first();
@@ -68,13 +70,13 @@ function checkBet(bet, chips) {
 }
 
 async function leaderboard(db, cfg, season, limit) {
-  const { results } = await db.prepare("SELECT code, nick, chips, entries, bj FROM players WHERE season = ? AND status = 'ok'").bind(season).all();
+  const { results } = await db.prepare("SELECT code, nick, chips, entries, bought, bj FROM players WHERE season = ? AND status = 'ok'").bind(season).all();
   const held = await heldChips(db, season);
   const { results: ses } = await db.prepare("SELECT s.code, s.state FROM sessions s JOIN players p ON p.code = s.code WHERE p.season = ?").bind(season).all();
   for (const x of ses) { const st = JSON.parse(x.state); if (!st.done) held.set(x.code, (held.get(x.code) || 0) + st.bet); }
   const rows = results.map((p) => ({ code: p.code, nick: p.nick, chips: p.chips, entries: p.entries, score: score(p, cfg, held.get(p.code)) }))
     .sort((a, b) => b.score - a.score || b.chips - a.chips);
-  const pool = results.reduce((a, p) => a + p.entries, 0) * cfg.fee;
+  const pool = results.reduce((a, p) => a + p.entries * cfg.fee + Math.round((p.bought || 0) * cfg.fee / cfg.chips), 0);
   return { rows: limit ? rows.slice(0, limit) : rows, pool, players: rows.length };
 }
 const meView = (p, cfg, rank, held) => ({ nick: p.nick, chips: p.chips, entries: p.entries, score: score(p, cfg, held), held: held || 0, rank, season: p.season, bj: games.bjView(p.bj ? JSON.parse(p.bj) : null) });
@@ -193,7 +195,7 @@ export async function handleCasino(request, env, url, rng) {
     if (path === '/admin/players' && request.method === 'GET') {
       const season = url.searchParams.get('season') || s.id;
       const b = await leaderboard(db, cfg, season);
-      const { results } = await db.prepare('SELECT code, nick, chips, entries, status, created_at FROM players WHERE season = ? ORDER BY created_at').bind(season).all();
+      const { results } = await db.prepare('SELECT code, nick, chips, entries, bought, status, created_at FROM players WHERE season = ? ORDER BY created_at').bind(season).all();
       const prizes = cfg.prizes.map((com, i) => ({ place: i + 1, com, winner: b.rows[i] || null }));
       return { season: s, viewing: season, config: cfg, pool: b.pool, ranking: b.rows, players: results, prizes };
     }
@@ -214,6 +216,16 @@ export async function handleCasino(request, env, url, rng) {
         if (r.meta && r.meta.changes === 1) return { code, nick, season: s.id, chips: cfg.chips };
       }
       fail('코드를 만들지 못했어요. 다시 시도해 주세요.', 500);
+    }
+    if (path === '/admin/topup' && request.method === 'POST') { // COM을 받고 칩 충전 (충전한 칩은 순이익에서 빠짐)
+      const q = await body(request), p = await getPlayer(db, q.code);
+      if (p.season !== s.id) fail('지난 시즌 코드에는 충전할 수 없어요. 새 코드를 만들어 주세요.');
+      const com = q.com;
+      if (!Number.isInteger(com) || com < 1 || com > 1000000) fail('받은 COM을 숫자로 넣어 주세요.');
+      const chips = Math.floor(com * cfg.chips / cfg.fee);
+      await db.prepare('UPDATE players SET chips = chips + ?, bought = bought + ?, updated_at = ? WHERE code = ?').bind(chips, chips, now, p.code).run();
+      await db.prepare('INSERT INTO plays (code, at, game, bet, payout, detail) VALUES (?, ?, ?, 0, ?, ?)').bind(p.code, now, 'topup', chips, JSON.stringify({ com })).run();
+      return { code: p.code, nick: p.nick, com, added: chips, chips: p.chips + chips };
     }
     if (path === '/admin/status' && request.method === 'POST') {
       const q = await body(request), p = await getPlayer(db, q.code);

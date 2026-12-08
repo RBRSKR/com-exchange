@@ -237,3 +237,18 @@ test('새 게임 서버: 사다리·윷 플레이, 하이로우 칩 계산', asy
   }
   assert.equal((await call('POST', '/casino/hilo', { code: K, action: 'high' })).status, 400);
 });
+
+test('관리자 칩 충전: COM × 10칩, 순이익에는 안 들어감, 입장 횟수와 별개', async () => {
+  const K = (await call('POST', '/casino/admin/entry', { nick: '충전손님' }, 'good')).j.code;
+  await call('POST', '/casino/play', { code: K, game: 'dice', bet: 1000, choice: 'big' });
+  const before = (await call('GET', '/casino/info?code=' + K)).j.me;
+  assert.equal((await call('POST', '/casino/admin/topup', { code: K, com: 500 })).status, 401);
+  assert.equal((await call('POST', '/casino/admin/topup', { code: K, com: 0 }, 'good')).status, 400);
+  assert.equal((await call('POST', '/casino/admin/topup', { code: K, com: '500' }, 'good')).status, 400);
+  const r = await call('POST', '/casino/admin/topup', { code: K, com: 500 }, 'good');
+  assert.equal(r.status, 200); assert.equal(r.j.added, 5000);
+  const after = (await call('GET', '/casino/info?code=' + K)).j.me;
+  assert.equal(after.chips, before.chips + 5000); assert.equal(after.score, before.score); assert.equal(after.entries, 1);
+  const adm = (await call('GET', '/casino/admin/players', null, 'good')).j;
+  assert.equal(adm.players.find((p) => p.code === K).bought, 5000);
+});
