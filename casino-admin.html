@@ -28,7 +28,7 @@ td{padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}th{wh
 .copy{white-space:pre-wrap;background:var(--bg2);border:1px solid var(--line2);padding:12px;font-family:var(--mono);font-size:13px;margin-top:12px}
 .err{color:var(--red);min-height:18px;font-size:13px;margin-top:8px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:8px 16px;display:none;z-index:9}
-.scroll{overflow-x:auto}
+.scroll{overflow-x:auto}.prow{padding:12px 16px;border-bottom:1px solid var(--line)}.prow:last-child{border-bottom:0}.prow.blocked{opacity:.5}.prow .btn.sm{padding:7px 12px}
 </style>
 </head>
 <body>
@@ -80,10 +80,13 @@ function render() {
     <section class="card"><div class="card-h"><h2>${cur ? '지금 순위와 상금' : '마감 순위와 상금'}</h2><span class="sub">입장료 합계 <b class="num" style="color:var(--accent)">${fmt(d.pool)} COM</b></span></div>
       <div class="card-b">${d.prizes.map((p) => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${p.place}등 — ${p.winner ? esc(p.winner.nick) + ' <span class="sub num">' + sgn(p.winner.score) + '</span>' : '<span class="sub">없음</span>'}</span><b class="num">${fmt(p.com)} COM</b></div>`).join('')}
       <div class="sub" style="margin-top:8px">${cur ? '시즌은 일요일 밤 10시에 마감돼요. 마감 뒤 이 순위대로 디스코드에서 COM을 보내 주세요.' : '이 시즌은 끝났어요. 위 사람들에게 디스코드에서 상금을 보내면 돼요.'}</div></div></section>
-    <section class="card"><div class="card-h"><h2>참가자 ${d.players.length}명</h2></div><div class="scroll"><table><thead><tr><th>닉네임</th><th>코드</th><th class="r">칩</th><th class="r">순이익</th><th class="r">입장</th><th></th></tr></thead><tbody>
-      ${d.players.map((p) => { const sc = p.chips - p.entries * d.config.chips - (p.bought || 0); return `<tr class="${p.status === 'ok' ? '' : 'blocked'}"><td>${esc(p.nick)}</td><td class="num">${esc(p.code)}</td><td class="r num">${fmt(p.chips)}</td><td class="r num ${sc >= 0 ? 'pos' : 'neg'}">${sgn(sc)}</td><td class="r num">${p.entries}</td>
-        <td class="r" style="white-space:nowrap">${cur && p.status === 'ok' && p.entries < d.config.maxEntries ? `<button class="btn sm" data-re="${esc(p.code)}" data-nick="${esc(p.nick)}">재입장 +${fmt(d.config.chips)}</button> ` : ''}${cur && p.status === 'ok' ? `<button class="btn sm" data-topup="${esc(p.code)}" data-nick="${esc(p.nick)}">칩 충전</button> ` : ''}${p.status === 'ok' ? `<button class="btn sm warn" data-block="${esc(p.code)}" data-nick="${esc(p.nick)}">정지</button>` : `<button class="btn sm" data-unblock="${esc(p.code)}">정지 풀기</button>`}</td></tr>`; }).join('') || '<tr><td colspan="6" class="sub">아직 참가자가 없어요.</td></tr>'}
-    </tbody></table></div></section>
+    <section class="card"><div class="card-h"><h2>참가자 ${d.players.length}명</h2><span class="sub">칩 충전 · 재입장 · 정지는 이름 아래 버튼</span></div>
+      ${d.players.map((p) => { const sc = p.chips - p.entries * d.config.chips - (p.bought || 0); return `<div class="prow ${p.status === 'ok' ? '' : 'blocked'}">
+        <div class="row" style="justify-content:space-between"><b>${esc(p.nick)}</b><span class="num">${fmt(p.chips)}칩 · <span class="${sc >= 0 ? 'pos' : 'neg'}">${sgn(sc)}</span></span></div>
+        <div class="sub num">코드 ${esc(p.code)} · 입장 ${p.entries}번${p.bought ? ' · 충전 ' + fmt(p.bought) + '칩' : ''}${p.status === 'ok' ? '' : ' · 정지됨'}</div>
+        <div class="row" style="margin-top:8px">${cur && p.status === 'ok' ? `<button class="btn pri sm" data-topup="${esc(p.code)}" data-nick="${esc(p.nick)}">💰 칩 충전</button>` : ''}${cur && p.status === 'ok' && p.entries < d.config.maxEntries ? `<button class="btn sm" data-re="${esc(p.code)}" data-nick="${esc(p.nick)}">재입장 +${fmt(d.config.chips)}</button>` : ''}${p.status === 'ok' ? `<button class="btn sm warn" data-block="${esc(p.code)}" data-nick="${esc(p.nick)}">정지</button>` : `<button class="btn sm" data-unblock="${esc(p.code)}">정지 풀기</button>`}</div>
+      </div>`; }).join('') || '<div class="card-b sub">아직 참가자가 없어요.</div>'}
+    </section>
     <div class="row" style="margin-top:32px"><button class="btn sm" id="logout">이 기기에서 토큰 지우기</button></div>`;
   }
   $('app').innerHTML = h; bind();
